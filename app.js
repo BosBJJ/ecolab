@@ -1,8 +1,9 @@
-import { newId, localDate, isDate, clock, human, total, byGame, encode, decode, cleanClass, GI, isTaken, isTaught, cleanNote, NOTE_MAX, original, without, coachKey, coachList, rotate, haveMet, gameUse, suggestOrder, isHere, hereCount, topStudents, shortName, milestone, studentStats, daysAgo, combineStudents, mergeCoaching, attendanceText, readAttendance, backupText, readBackup, backupMark, backupDue, stats, streak, progress, timerState, MAX_SECONDS } from './core.js';
+import { newGameId, makeGame, exportGames, cleanGames, packCoaching, unpackCoaching, newId, localDate, isDate, clock, human, total, byGame, encode, decode, cleanClass, GI, isTaken, isTaught, cleanNote, NOTE_MAX, original, without, coachKey, coachList, rotate, haveMet, gameUse, suggestOrder, isHere, hereCount, topStudents, shortName, milestone, studentStats, daysAgo, combineStudents, mergeCoaching, attendanceText, readAttendance, backupText, readBackup, backupMark, backupDue, stats, streak, progress, timerState, MAX_SECONDS } from './core.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view'), dlg = $('#dlg');
 const KEY = 'ecojj.v1';
+const GAMES_FILE = 'ecological_jiu_jitsu_games.json';
 const IDLE = 6 * 3600e3; // an unfinished class is closed after this long, once the date has changed
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const niceDate = (d, o = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, o);
@@ -16,39 +17,93 @@ const installed = () => matchMedia('(display-mode: standalone)').matches || navi
 // Only the coach's own Share coaching picture can name students, and the coach can leave anyone out.
 // partners: today's pairs, { id: class id, now, prev, away: [students not pairing], sit: spare person sits out }.
 // role: the last teaching choice, used for the next class. See isTaken in core.js.
+// favs: ids of this person's favorite games. Kept on this phone and in backups, never in a shared class.
+// added: games written in the app that aren't in the published games file yet.
 // active: class being run now. timer: the running round. classes: finished or imported.
-const blank = () => ({ active: null, timer: null, classes: [], lengths: {}, me: '', cheered: {}, backup: {}, locked: false, coaching: { on: false, students: [], classes: [] }, partners: null, role: '' });
+const blank = () => ({ active: null, timer: null, classes: [], lengths: {}, me: '', cheered: {}, backup: {}, locked: false, coaching: { on: false, students: [], classes: [] }, partners: null, role: '', favs: [], added: [] });
+// Some browsers block storage altogether. The app still runs, but says nothing is being saved.
+let store = null;
+try { store = window.localStorage; store.getItem(KEY); } catch { store = null; }
+// unsaved: the last save failed. tight: there is little room left. size: characters used by the last save.
+let unsaved = !store, tight = false, size = 0;
 let state = load();
-let games = new Map(), cats = [], repeated = new Set();
+let damaged = !!store && store.getItem(KEY + '.damaged') !== null;
+let games = new Map(), cats = [], repeated = new Set(), fileProblems = [], gamesFile = null;
+// The published file plus games added on this phone.
+function buildGames() {
+  const data = cleanGames({ ...gamesFile, games: [...gamesFile.games, ...state.added] });
+  cats = data.cats; fileProblems = data.problems;
+  games = new Map([...data.games, FREE].map(g => [g.id, g]));
+  repeated = new Set(data.games.map(g => g.name).filter((n, i, all) => all.indexOf(n) !== i));
+}
+const isAdded = id => state.added.some(g => g.id === id);
 // Rolling without a set game. Timed and shared like a game, but not in the games file, suggestions or game use.
 // Older versions of the app show the id as its name, so keep it readable.
 const FREE = { id: 'Free-Roll', name: 'Free Roll', category_id: 'free', objectives: [] };
 
 function load() {
-  const raw = localStorage.getItem(KEY);
+  const raw = store?.getItem(KEY);
   if (!raw) return blank();
   try {
     const s = JSON.parse(raw);
     if (!Array.isArray(s.classes)) throw 0;
     if (typeof s.cheered === 'number') s.cheered = { classes: s.cheered }; // saved before there were other milestones
+    if (s.coaching) s.coaching = unpackCoaching(s.coaching, new Map(liveClasses(s).map(c => [c.id, c])));
+    size = raw.length;
     return { ...blank(), ...s };
   } catch {
-    localStorage.setItem(KEY + '.damaged', raw);
+    // Keep what was there. If there isn't room for two copies, move it instead.
+    const keep = KEY + '.damaged';
+    try { store.setItem(keep, raw); } catch {
+      store.removeItem(KEY);
+      try { store.setItem(keep, raw); } catch { store.setItem(keep, raw.slice(0, -keep.length)); }
+    }
     return blank();
   }
 }
+function liveClasses(s) { return [...s.classes, ...(s.active ? [s.active] : [])]; }
+// Returns false when it could not be saved. What was saved before is still there.
 function save() {
+  const live = new Map(liveClasses(state).map(c => [c.id, c]));
   // Attendance keeps its own copy of each class's details, so it survives without the class itself.
   if (state.coaching.classes.length) {
-    const live = new Map([...state.classes, ...(state.active ? [state.active] : [])].map(c => [c.id, c]));
     for (const r of state.coaching.classes) {
       const c = live.get(r.id);
       if (c) Object.assign(r, { date: c.date, name: c.name || '', coach: c.coach || '', games: [...new Set(original(c).rounds.map(x => x.g))] });
     }
   }
-  try { localStorage.setItem(KEY, JSON.stringify(state)); }
-  catch { toast('Could not save. Your browser storage is full or turned off.', 6000); }
+  let ok = false;
+  try {
+    const text = JSON.stringify({ ...state, coaching: packCoaching(state.coaching, live) });
+    size = text.length;
+    store.setItem(KEY, text); ok = true;
+  } catch { /* full or blocked: the notice says so until a save works */ }
+  if (unsaved === ok) { unsaved = !ok; showTrouble(); }
+  return ok;
 }
+// For big additions: makes the change only if it can be saved.
+function attempt(change) {
+  const before = structuredClone(state), was = unsaved;
+  change();
+  if (save() || !store) return true;
+  state = before; unsaved = was; showTrouble();
+  return false;
+}
+// Limits differ between browsers, so try whether there is room for a quarter more than is used now.
+function checkRoom() {
+  tight = false;
+  if (!store || size < 4e5) return;
+  try { store.setItem(KEY + '.room', 'x'.repeat(size >> 2)); } catch { tight = true; }
+  store.removeItem(KEY + '.room');
+}
+// Stays on screen, whichever page you are on, until saving works again.
+function showTrouble() {
+  $('#trouble')?.remove();
+  if (unsaved) view.insertAdjacentHTML('afterbegin', `<div id="trouble" role="alert">${store ? `<b>Not saved: storage is full</b><p>Your latest changes will be lost if you close the app. Save a backup first, then make room.</p>
+    <div class="actions"><button data-do="backup">Save backup</button><button data-do="make-room">Make room</button></div>`
+    : '<b>Nothing is being saved</b><p>This browser is blocking storage. Turn off private browsing or allow site data, then open the app again.</p>'}</div>`);
+}
+const noRoom = (extra = '') => openDialog(`<h2>Not enough room</h2><p>This doesn't fit in the space your browser gives the app, so nothing was changed.</p><div class="actions"><button data-do="close">Close</button>${extra || '<button class="primary" data-do="make-room">Make room</button>'}</div>`);
 // Some games share a name ("Lock Your Hands"), so those also show their position.
 const gameName = id => {
   const g = games.get(id);
@@ -89,7 +144,8 @@ function archive() {
 }
 
 // ---------- Timer ----------
-let audio, wake;
+const LONG = 3600; // a stopwatch round this long was probably left running
+let audio, wake, tooLong = null;
 function startRound(g) {
   rollOver();
   if (state.timer) stopRound();
@@ -102,7 +158,7 @@ function startRound(g) {
   try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no sound */ }
   keepAwake();
   navigator.storage?.persist?.().catch(() => {});
-  render();
+  render(); askLong();
 }
 function stopRound() {
   const t = state.timer;
@@ -112,12 +168,20 @@ function stopRound() {
   if (secs >= 1) {
     const a = active();
     a.rounds.push({ g: t.g, s: secs });
+    if (!t.target && secs >= LONG) tooLong = a.rounds.length - 1;
     a.touched = Date.now();
-    toast(`${done ? 'Time! ' : ''}Round saved: ${clock(secs)}`);
-  } else toast('Under a second, so not saved');
-  save();
+  }
+  const ok = save();
+  if (secs < 1) toast('Under a second, so not saved');
+  else toast(ok ? `${done ? 'Time! ' : ''}Round saved: ${clock(secs)}` : done ? 'Time!' : 'Round not saved yet');
   wake?.release().catch(() => {}); wake = null;
   if (done) beep();
+}
+function askLong() {
+  if (tooLong === null) return;
+  editing = { list: state.active, i: tooLong }; tooLong = null;
+  const r = editing.list.rounds[editing.i];
+  timeDialog('Did you leave the timer on?', r.s, 'save-round', '<button class="danger" data-do="delete-round">Delete round</button>', `${gameName(r.g)} was saved as ${human(r.s)}. If that's wrong, enter the real time or delete the round.`, 'Keep it');
 }
 function beep() {
   navigator.vibrate?.([300, 120, 300, 120, 500]);
@@ -167,8 +231,10 @@ function closeDialog() { if (dlg.open) dlg.close(); const f = onClose; onClose =
 dlg.addEventListener('cancel', () => { const f = onClose; onClose = null; f?.(); });
 
 const belt = n => n ? `<span class="belt" role="img" aria-label="${plural(n, 'round')}">${'<i></i>'.repeat(Math.min(n, 8))}</span>` : '';
+const starButton = g => { const on = state.favs.includes(g); return games.has(g) ? `<button class="side star" data-do="fav" data-g="${esc(g)}" aria-pressed="${on}" aria-label="Favorite ${esc(gameName(g))}">${on ? '★' : '☆'}</button>` : ''; };
+const favCount = () => state.favs.filter(g => games.has(g)).length;
 const roundList = (rounds, where) => `<ul class="list">${rounds.map(({ r, i }, n) => `<li><button class="row" data-do="${where === 'shared' ? 'remove-round' : 'edit-round'}" data-where="${where}" data-i="${i}">
-  <span class="grow"><b>${where === 'game' ? `Round ${n + 1}` : esc(gameName(r.g))}</b></span><span class="num">${clock(r.s)}</span><span class="small muted">${where === 'shared' ? 'Remove' : 'Edit'}</span></button></li>`).join('')}</ul>`;
+  <span class="grow"><b>${where === 'game' ? `Round ${n + 1}` : esc(gameName(r.g))}</b></span><span class="num">${clock(r.s)}</span><span class="small muted">${where === 'shared' ? 'Remove' : 'Edit'}</span></button>${where === 'game' ? '' : starButton(r.g)}</li>`).join('')}</ul>`;
 
 // ---------- Screens ----------
 const screens = {
@@ -205,8 +271,9 @@ const screens = {
   },
 
   games() {
-    return `${started() ? '<a class="back" href="#/today">‹ Today\'s class</a>' : ''}<h1>Games</h1><p class="muted">Tap a game to read it and time rounds. Tap Add to put it on today's list.</p>
+    return `${started() ? '<a class="back" href="#/today">‹ Today\'s class</a>' : ''}<h1>Games</h1><p class="muted">Tap a game to read it and time rounds. Tap Add to put it on today's list, or the star to save it as a favorite.</p>
       <div class="actions">${planButtons()}${state.coaching.on ? '<a class="btn" href="#/usage">Neglected and most used</a>' : ''}</div>
+      ${state.coaching.on ? `<div class="actions"><a class="btn" href="#/new-game">Add a game</a><button data-do="export-games">Export games${state.added.length ? ` (${state.added.length} new)` : ''}</button></div>${fileNotes()}` : ''}<div class="seg" role="group" aria-label="Which games"><button data-do="show-favs" data-v="" aria-pressed="${!filter.fav}">All games</button><button data-do="show-favs" data-v="1" aria-pressed="${filter.fav}">★ Favorites (<span id="fav-count">${favCount()}</span>)</button></div>
       <div class="filters"><input id="q" type="search" placeholder="Search" aria-label="Search games" value="${esc(filter.q)}">
       <select id="cat" aria-label="Position"><option value="">All positions</option>${cats.map(c => `<option value="${esc(c.id)}" ${filter.cat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div id="results">${results()}</div>`;
@@ -217,12 +284,11 @@ const screens = {
     if (!g) return `<a class="back" href="#/games">‹ Games</a><h1>Game not found</h1>`;
     const run = state.timer?.g === id, other = state.timer && !run, len = state.lengths[id] || 0;
     const mine = (state.active?.rounds || []).map((r, i) => ({ r, i })).filter(x => x.r.g === id);
-    const role = s => { const t = s.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
     const list = (t, a) => a?.length ? `<dt>${t}</dt>${a.map(x => `<dd>${esc((x.description ?? x).trim())}</dd>`).join('')}` : '';
     const presets = [0, 120, 180, 300], custom = !presets.includes(len);
     const shown = run ? timerState(state.timer).shown : len;
     return `<a class="back" href="${state.active?.games.includes(id) ? '#/today">‹ Today' : '#/games">‹ Games'}</a>
-      <h1>${esc(g.name)}</h1><p class="muted">${esc(catName(g.category_id))}${g.subcategory ? ` · ${esc(g.subcategory)}` : ''}</p>
+      <div class="top"><h1>${esc(g.name)}</h1>${starButton(id)}</div><p class="muted">${esc(catName(g.category_id))}${g.subcategory ? ` · ${esc(g.subcategory)}` : ''}</p>
       <section class="timer" aria-label="Round timer">
         ${run ? `<p class="muted">Round ${mine.length + 1}${state.timer.target ? ` · ${clock(state.timer.target)} round` : ''}</p>` : `<div class="seg" role="group" aria-label="Round length">${presets.map(p => `<button data-do="len" data-s="${p}" aria-pressed="${p === len}">${p ? clock(p) : 'Stopwatch'}</button>`).join('')}
           <button data-do="len-custom" aria-pressed="${custom}">${custom ? clock(len) : 'Custom'}</button></div>`}
@@ -230,15 +296,20 @@ const screens = {
         ${run ? '<button class="go stop" data-do="stop">Stop and save round</button>' : `<button class="go primary" data-do="start" data-g="${esc(id)}">Start round ${mine.length + 1}</button>`}
         ${other ? `<p class="small muted" style="margin:10px 0 0">Starting this saves the ${esc(gameName(state.timer.g))} round.</p>` : ''}
       </section>
+      ${nearby(id)}
       ${state.coaching.on ? `<div class="actions">${partnersButton(id)}</div>` : ''}
+      ${isAdded(id) ? `<div class="note"><b>You added this game</b><p style="margin:4px 0 10px">It's only on this phone until you export the games and update the site. Until then, people you share a class with see <b>${esc(id)}</b> instead of its name.</p><div class="actions" style="margin:0"><button class="danger" data-do="delete-game">Delete</button><a class="btn" href="#/edit-game/${esc(id)}">Edit</a></div></div>` : ''}
       ${mine.length ? `<h2>Rounds today · ${clock(total(mine.map(x => x.r)))}</h2>${roundList(mine, 'game')}` : ''}
       <dl class="rules">
         ${g.starting_position ? `<dt>Starting position</dt><dd>${esc(g.starting_position)}</dd>` : ''}
-        ${g.objectives.map(o => `<dt>${esc(role(o.role))}</dt><dd>${esc(o.description)}</dd>`).join('')}
+        ${g.objectives.map(o => `<dt>${esc(roleName(o.role))}</dt><dd>${esc(o.description)}</dd>`).join('')}
         ${list('Constraints', g.constraints)}${list('Progressions', g.progressions)}${list('Reset when', g.reset_conditions)}
         ${g.coaching_notes ? `<dt>Coaching notes</dt><dd>${esc(g.coaching_notes)}</dd>` : ''}
       </dl>`;
   },
+
+  'new-game': () => gameForm('new'),
+  'edit-game': id => isAdded(id) ? gameForm(id) : `<a class="back" href="#/games">‹ Games</a><h1>Game not found</h1><p>Only games you added on this phone can be edited here.</p>`,
 
   history() {
     const since = filter.range ? localDate(Date.now() - 29 * 864e5) : '';
@@ -248,7 +319,7 @@ const screens = {
     const coaches = coachList(all);
     if (!coaches.some(n => coachKey(n) === filter.coach)) filter.coach = '';
     const list = all.filter(c => c.date >= since && byCoach(c)), s = stats(list, games);
-    if (!state.classes.length) return `<h1>History</h1><div class="empty"><p>Finished and shared classes show up here, with your training days and time per game.</p>
+    if (!state.classes.length) return `<h1>History</h1>${reminder()}<div class="empty"><p>Finished and shared classes show up here, with your training days and time per game.</p>
       <button class="primary" data-do="add">Add a shared class</button></div>${backup()}`;
     const fresh = teaching ? [] : newMilestones(), run = streak(all);
     const tabs = split ? `<div class="seg" role="group" aria-label="Classes taken or taught" style="margin-top:12px">${[['taken', 'Taken', taken()], ['taught', 'Taught', taught()]].map(([v, t, l]) => `<button data-do="side" data-v="${v}" aria-pressed="${filter.side === v}">${t} (${l.length})</button>`).join('')}</div>` : '';
@@ -262,7 +333,7 @@ const screens = {
       <div class="actions"><button data-do="add">Add a shared class</button>${teaching ? '<a class="btn" href="#/progress/coaching">Share coaching</a>' : '<a class="btn" href="#/progress">Share progress</a>'}</div>
       <h2>${teaching ? 'Teaching days' : 'Training days'}</h2>${teaching ? '' : `<p class="small muted">${run.now ? `<b>${plural(run.now, 'week')} in a row</b> · ` : ''}Longest streak: ${plural(run.best, 'week')}</p>`}${calendar()}
       <h2>What you've ${teaching ? 'taught' : 'played'}</h2>${playedChart(s)}
-      ${list.length ? '<h2>Classes</h2>' : ''}<ul class="list" ${list.length ? '' : 'hidden'}>${list.map(c => `<li><a class="row" href="#/class/${c.id}"><span class="grow"><b>${esc(title(c))}</b>${c.coach ? `<span class="small">${esc(coached(c))}</span>` : ''}<span class="small muted">${when(c)}${c.imported ? ' · shared with you' : ''}${c.role === 'both' ? ' · taught and trained' : ''}</span>${c.note ? `<span class="small peek">${esc(c.note)}</span>` : ''}</span><span class="num">${human(total(c.rounds))}</span></a></li>`).join('')}</ul>
+      ${list.length ? '<h2>Classes</h2>' : ''}<ul class="list" ${list.length ? '' : 'hidden'}>${some('history', list).map(c => `<li><a class="row" href="#/class/${c.id}"><span class="grow"><b>${esc(title(c))}</b>${c.coach ? `<span class="small">${esc(coached(c))}</span>` : ''}<span class="small muted">${when(c)}${c.imported ? ' · shared with you' : ''}${c.role === 'both' ? ' · taught and trained' : ''}</span>${c.note ? `<span class="small peek">${esc(c.note)}</span>` : ''}</span><span class="num">${human(total(c.rounds))}</span></a></li>`).join('')}</ul>${moreButton('history', list)}
       ${backup()}`;
   },
 
@@ -333,7 +404,7 @@ const screens = {
     const all = [...state.classes].sort((a, b) => b.date.localeCompare(a.date)), list = filter.day ? all.filter(c => c.date === filter.day) : all;
     return `<a class="back" href="#/today">‹ Today</a><h1>Use a past class</h1><p class="muted">Its games go on today's list. The old class isn't changed.</p>
       ${all.length ? `<label>Find a day<input type="date" id="day" value="${esc(filter.day)}" max="${localDate()}"></label>${filter.day ? '<div class="actions"><button data-do="any-day">Show every day</button></div>' : ''}` : ''}
-      ${list.length ? `<ul class="list">${list.map(c => `<li><button class="row" data-do="template" data-id="${c.id}"><span class="grow"><b>${when(c)}</b><span class="small">${esc([c.name, coached(c)].filter(Boolean).join(' · '))}</span><span class="small muted">${esc(gamesIn(c).map(gameName).join(', '))}</span></span></button></li>`).join('')}</ul>`
+      ${list.length ? `<ul class="list">${some('repeat', list).map(c => `<li><button class="row" data-do="template" data-id="${c.id}"><span class="grow"><b>${when(c)}</b><span class="small">${esc([c.name, coached(c)].filter(Boolean).join(' · '))}</span><span class="small muted">${esc(gamesIn(c).map(gameName).join(', '))}</span></span></button></li>`).join('')}</ul>${moreButton('repeat', list)}`
       : `<p class="empty">${filter.day ? `No class on ${niceDate(filter.day)}.` : 'Finished and shared classes show up here to reuse.'}</p>`}`;
   },
 
@@ -409,7 +480,7 @@ const screens = {
     return `<a class="back" href="#/students">‹ Students</a><h1>${esc(s.name)}</h1><p class="muted">${s.off ? 'Inactive · ' : ''}${s.last ? `Last here ${ago(s.last)}, ${niceDate(s.last)}` : 'No classes yet'}</p>
       <div class="tiles two"><div><b>${s.n}</b><span class="small muted">${s.n === 1 ? 'class' : 'classes'}</span></div><div><b>${s.recent}</b><span class="small muted">in the last 30 days</span></div></div>
       ${top.length ? `<h2>Games they've been there for</h2><ul class="list">${top.map(([g, n]) => `<li><span class="row"><span class="grow">${esc(gameName(g))}</span><span class="num muted">${plural(n, 'class')}</span></span></li>`).join('')}</ul>` : ''}
-      ${s.n ? `<h2>Classes</h2><ul class="list">${s.list.map(c => `<li><a class="row" href="#/here/${c.id}"><span class="grow"><b>${niceDate(c.date)}</b><span class="small">${esc([c.name, coached(c)].filter(Boolean).join(' · '))}</span><span class="small muted">${c.games.length ? esc(c.games.map(gameName).join(', ')) : 'No games timed'}</span></span></a></li>`).join('')}</ul>` : ''}
+      ${s.n ? `<h2>Classes</h2><ul class="list">${some('student', s.list).map(c => `<li><a class="row" href="#/here/${c.id}"><span class="grow"><b>${niceDate(c.date)}</b><span class="small">${esc([c.name, coached(c)].filter(Boolean).join(' · '))}</span><span class="small muted">${c.games.length ? esc(c.games.map(gameName).join(', ')) : 'No games timed'}</span></span></a></li>`).join('')}</ul>${moreButton('student', s.list)}` : ''}
       <div class="actions"><button data-do="rename-student">Change name</button><button data-do="toggle-off">${s.off ? 'Make active' : 'Make inactive'}</button><button class="danger" data-do="delete-student">Delete</button></div>
       <p class="small muted">Inactive students keep their record but stay out of Who's here.</p>`;
   },
@@ -419,12 +490,14 @@ const screens = {
       <h2>Run a class</h2><ol><li><b>Set up:</b> on <b>Today</b>, enter the class name and coach and tap <b>Gi</b> or <b>Nogi</b>. Everyone you share the class with will see these. Then tap <b>Next: games</b>.</li>
       <li><b>Pick games:</b> choose them yourself, get a suggested class, or reuse a past one.</li><li><b>Play:</b> tap a game, then <b>Start round</b>. Tap <b>Stop and save round</b> when you finish. Every round keeps its own time, so they can all be different.</li>
       <li><b>Just rolling?</b> Tap <b>Free Roll</b> on the games screen and time it the same way. It counts in your game time and is shared with the class.</li><li><b>Finish:</b> go back to <b>Today</b> and tap <b>Finish class</b>. Then you can share it.</li></ol>
+      <p><b>Moving to the next game:</b> under the timer, <b>Previous</b> and <b>Next</b> open the other games on today's list. If a round is still running it keeps going, so you can read the next game early. Starting the next game saves that round for you.</p>
       <p>Need to fix the name or coach during class? Tap <b>Details</b> on Today.</p>
       <p>For a fixed length, pick 2:00, 3:00, 5:00 or <b>Custom</b> before you start. The timer counts down, beeps and saves the round by itself. Made a mistake? Tap a saved round to change or delete it.</p>
       <p class="note">Keep the app on screen if you need the beep, with your volume up and silent mode off. If the phone locks you may miss the sound, but the time is still right.</p>
       <h2>Plan faster</h2><ul><li><b>Suggest a class:</b> set how many games you want from each position, such as 1 Standing, 2 Half Guard and 1 Submissions, and it makes the class. Swap any game you don't want, then add them. <b>Not played lately</b> picks the ones you've left longest.</li><li><b>Use a past class:</b> pick a day and its games go on today's list. You can also open any class in History and tap <b>Use for today</b>.</li></ul>
-      <h2>Add a class someone shared</h2><ol><li>Open this app and tap <b>Add a shared class</b> in <b>Today</b> or <b>History</b>.</li><li>Scan the QR code, choose a screenshot of it, or paste the code or link.</li><li>Untick any rounds you sat out, then tap <b>Add to my history</b>.</li></ol>
+      <h2>Add a class someone shared</h2><ol><li>Open this app and tap <b>Add a shared class</b> in <b>Today</b> or <b>History</b>.</li><li>Scan the QR code, choose a screenshot of it, or paste the code or link.</li><li>Untick any rounds you sat out, and tap the ☆ on any game you enjoyed to make it a favorite.</li><li>Tap <b>Add to my history</b>.</li></ol>
       <p>Adding the same class twice won't count it twice. Only one person needs to run the timer.</p>
+      <h2>Favorite games</h2><p>Tap the ☆ next to a game to make it a favorite. You'll find it when you add a shared class, in <b>Games</b>, at the top of each game, and beside every round when you open a class in <b>History</b>. When your coach asks what to play, open <b>Games</b> and tap <b>Favorites</b>. Favorites are only on your phone and in your backup.</p>
       <h2>Keep notes</h2><p>When you add a shared class, you can write down what worked or what you found out. To add or change notes later, open the class in <b>History</b>. Notes are private: they aren't in class codes, links or pictures. They are in your backup.</p>
       <h2>Look back at your classes</h2><p><b>History</b> lists every class with its coach. Tap one to see the games and rounds. The <b>What you've played</b> chart compares time on each game or position. Choose a coach at the top to see only their classes, training days and game time.</p>
       <p><b>Classes shared with you</b> can't be edited. Open one to remove a round you sat out, or tap <b>Remove me from this class</b>. If you pass it on, teammates get the coach's full class.</p>
@@ -440,12 +513,13 @@ const screens = {
       <p class="note"><b>On iPhone, choose one place and stick with it.</b> The home screen app and Safari keep separate histories. Links and the iPhone camera open Safari, so if you use the home screen app, add classes with <b>Add a shared class</b> inside it.</p>
       <h2>For coaches</h2><p>Coach mode lets you track which students come to class. It's only for whoever takes attendance.</p>
       <div class="actions"><button data-do="coach-mode" aria-pressed="${state.coaching.on}">${state.coaching.on ? 'Turn off coach mode' : 'Turn on coach mode'}</button></div>
-      ${state.coaching.on ? `<ol><li>In <b>Students</b>, add everyone's name once.</li><li>On <b>Today</b>, tap <b>Who's here?</b> and tick who came. It's on the games screen too, for anyone who shows up late. You can type a new name there.</li><li>Tap <b>Partners</b> on the games screen or under a game's timer to pair up everyone who's here, then <b>Rotate</b> for new partners. Nobody repeats a partner until they have to.</li><li><b>Only teaching, or giving a private?</b> When you set up the class, set <b>My part in this class</b> to <b>Teaching only</b>. You can still share the class, but it won't count as your training. <b>Both</b> counts it as taught and trained. Your choice is remembered for the next class, and you can change it later in History.</li><li><b>History</b> has <b>Taken</b> and <b>Taught</b> at the top.</li><li>Forgot attendance? Open the class in <b>History</b> and tap <b>Who's here?</b></li><li>In <b>Students</b>, <b>Away longest</b> puts whoever has been missing at the top. Tap a student for their classes and games.</li><li>In <b>Games</b>, tap <b>Neglected and most used</b> to see what you keep coming back to and what you've been missing.</li></ol>
+      ${state.coaching.on ? `<ol><li>In <b>Students</b>, add everyone's name once.</li><li>On <b>Today</b>, tap <b>Who's here?</b> and tick who came. It's on the games screen too, for anyone who shows up late. You can type a new name there.</li><li>Tap <b>Partners</b> on the games screen or under a game's timer to pair up everyone who's here, then <b>Rotate</b> for new partners. Nobody repeats a partner until they have to.</li><li><b>Only teaching, or giving a private?</b> When you set up the class, set <b>My part in this class</b> to <b>Teaching only</b>. You can still share the class, but it won't count as your training. <b>Both</b> counts it as taught and trained. Your choice is remembered for the next class, and you can change it later in History.</li><li><b>History</b> has <b>Taken</b> and <b>Taught</b> at the top.</li><li>Forgot attendance? Open the class in <b>History</b> and tap <b>Who's here?</b></li><li>In <b>Students</b>, <b>Away longest</b> puts whoever has been missing at the top. Tap a student for their classes and games.</li><li>In <b>Games</b>, tap <b>Neglected and most used</b> to see what you keep coming back to and what you've been missing.</li><li><b>Add your own games:</b> in <b>Games</b>, tap <b>Add a game</b>. You can use it right away. When you want everyone to have it, tap <b>Export games</b> and follow the steps to replace the file on the site. Your new games are in your backup too.</li></ol>
       <p>Student names stay on this phone, in your backups, and in attendance files you send to another coach. They are never in class QR codes, links or class pictures.</p>
       <p><b>Share coaching</b>, under <b>Taught</b> in History, makes a picture of your classes taught, time coached and top students, ranked by classes attended. You can leave any student out, or pick <b>Top games</b> or <b>Neither</b> to name nobody.</p>` : ''}
-      <h2>Your data</h2><p>Your history is stored only on this phone. Nobody else can see it unless you share a class. It stays there between visits, but it can be lost if you clear your browser data, delete the app, or lose the phone.</p>
+      ${fileNotes()}<h2>Your data</h2><p>Your history is stored only on this phone. Nobody else can see it unless you share a class. It stays there between visits, but it can be lost if you clear your browser data, delete the app, or lose the phone.</p>
       <p class="note"><b>On iPhone, use the home screen app.</b> Safari can erase a website's data after about a week of using Safari without opening the site.</p>
       <p>The app reminds you to back up after your first few classes, then about once a month. Tap <b>Save backup</b> and it shows you where to put the file. Keep it somewhere off this phone, such as iCloud Drive or Google Drive.</p>
+      <p><b>Running out of room?</b> Browsers only give the app a few megabytes. That's many years of classes, but taking attendance uses it faster. The app warns you before it's full and helps you make room.</p>
       <p><b>Your name is on your backup.</b> You enter it the first time, and it can't be changed after that. The app won't restore someone else's backup into your history, and your name appears on your progress picture.</p>
       <p><b>To get it back,</b> open the app on any phone, tap <b>Restore backup</b> and choose the newest file. A screenshot can't be used as a backup; it only holds one class.</p>${backup(false)}</div>`;
   },
@@ -461,11 +535,21 @@ const coachField = (id, value) => {
     ${known.length ? `<div class="chips" role="group" aria-label="Recent coaches">${known.map(n => `<button data-do="use-coach" data-for="${id}" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}`;
 };
 
-const filter = { q: '', cat: '', range: '', coach: '', gi: '', side: 'taken', coachLead: 'classes', coachTop: 'students', fullNames: '', period: '', lead: 'classes', top: 'games', chart: 'games', allGames: false, month: localDate().slice(0, 7), sort: 'last', off: false, use: 'neglected', useCat: '', useFrom: '90', useAll: false, day: '' };
+const filter = { more: {}, q: '', cat: '', fav: false, range: '', coach: '', gi: '', side: 'taken', coachLead: 'classes', coachTop: 'students', fullNames: '', period: '', lead: 'classes', top: 'games', chart: 'games', allGames: false, month: localDate().slice(0, 7), sort: 'last', off: false, use: 'neglected', useCat: '', useFrom: '90', useAll: false, day: '' };
 // Suggest games. want: position -> how many ('any' = any position). order: position -> games to draw from.
 // picks: the class it made, [{ g, from }], where `from` is the position that game was drawn for.
 const plan = { want: {}, fresh: false, order: {}, picks: [] };
 // ---------- Planning ----------
+// The games either side of this one on today's list. Looking at another game leaves a running timer alone.
+function nearby(id) {
+  const list = (state.active?.games || []).filter(g => games.has(g)), i = list.indexOf(id);
+  if (i < 0 || list.length < 2) return '';
+  const to = (g, label) => g ? `<button data-do="to-game" data-g="${esc(g)}"><span class="small muted">${label}</span><b>${esc(gameName(g))}</b></button>` : '<span></span>';
+  return `<nav class="nearby" aria-label="Today's games">${to(list[i - 1], '‹ Previous')}${to(list[i + 1], 'Next ›')}</nav>`;
+}
+// Long lists are drawn a piece at a time, so years of classes don't slow the page down.
+const some = (key, list) => list.slice(0, filter.more[key] || 30);
+const moreButton = (key, list) => list.length > (filter.more[key] || 30) ? `<button data-do="more" data-key="${key}" style="width:100%;margin-top:12px">Show more (${list.length - (filter.more[key] || 30)} left)</button>` : '';
 const freeButton = '<button data-do="free-roll">Free Roll</button>';
 const planButtons = () => '<a class="btn" data-do="suggest" href="#/suggest">Suggest a class</a><a class="btn" href="#/repeat">Use a past class</a>';
 const gamesIn = c => [...new Set(original(c).rounds.map(r => r.g))];
@@ -525,30 +609,39 @@ function mark(student, here) {
   if (id === 'new') { id = active().id; history.replaceState(null, '', `#/here/${id}`); }
   let r = attendance(id);
   if (!r) { const c = classFor(id); r = { id, date: c.date, name: c.name || '', coach: c.coach || '', games: [], marks: {} }; state.coaching.classes.push(r); }
-  r.marks[student] = here ? Date.now() : -Date.now();
+  const now = Math.floor(Date.now() / 1000) * 1000; // whole seconds take less room
+  r.marks = { ...r.marks, [student]: here ? now : -now };
   if (here) delete state.coaching.students.find(s => s.id === student).off;
   if (state.active?.id === id) state.active.touched = Date.now();
   save();
   $('#here-count').textContent = `${hereCount(r)} here`;
 }
 
-const reminder = () => state.timer || !backupDue(state.classes, state.backup, Date.now(), coachData()) ? '' : `<div class="note"><b>Time to back up your history</b>
+const reminder = () => damaged && !state.classes.length ? `<div class="note"><b>Your saved history couldn't be read</b><p style="margin:4px 0 10px">It was damaged, so the app started fresh. Restore your latest backup to get your history back.</p>
+  <div class="actions" style="margin:0"><button data-do="drop-damaged">Remove damaged copy</button><button class="primary" data-do="restore">Restore backup</button></div></div>`
+  : tight && !unsaved && !state.timer && Date.now() > (state.roomLater || 0) ? `<div class="note"><b>Storage is getting full</b><p style="margin:4px 0 10px">Everything is still saved, but there isn't much room left for new classes.</p>
+  <div class="actions" style="margin:0"><button data-do="room-later">Remind me in a month</button><button class="primary" data-do="make-room">Make room</button></div></div>`
+  : backupReminder();
+// Slips found in the games file, for whoever edits it.
+const fileNotes = () => fileProblems.length ? `<details class="note"><summary><b>${plural(fileProblems.length, 'thing')} to fix in the games file</b></summary><ul>${fileProblems.map(p => `<li>${esc(p)}</li>`).join('')}</ul><p class="small">The app works around these. Fix ids before you use the game in a class, because changing one later separates the game from its history.</p></details>` : '';
+const backupReminder = () => state.timer || !backupDue(state.classes, state.backup, Date.now(), coachData(), state.favs, state.added) ? '' : `<div class="note"><b>Time to back up your history</b>
   <p style="margin:4px 0 10px">${state.backup.at ? `Your last backup was ${niceDate(localDate(state.backup.at))}.` : "You haven't saved a backup yet."} If this phone is lost or its browser data is cleared, a backup gets everything back.</p>
   <div class="actions" style="margin:0"><button data-do="backup-later">Remind me in a week</button><button class="primary" data-do="backup">Back up</button></div></div>`;
 const backup = (h = true) => `${h ? '<h2>Backup</h2><p class="small muted">Your history lives only on this phone. Save a copy to move phones or to be safe.</p>' : ''}
   <p class="small">Last backup: <b>${state.backup.at ? niceDate(localDate(state.backup.at)) : 'never'}</b></p>
-  <div class="actions"><button data-do="backup" ${state.classes.length || coachData() ? '' : 'disabled'}>Save backup</button><button data-do="restore">Restore backup</button></div>`;
+  <div class="actions"><button data-do="backup" ${state.classes.length || coachData() || state.favs.length || state.added.length ? '' : 'disabled'}>Save backup</button><button data-do="restore">Restore backup</button></div>`;
 
 function results() {
   const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hit = [...games.values()].filter(g => !g.archived && (!filter.cat || g.category_id === filter.cat) && words.every(w =>
+  const hit = [...games.values()].filter(g => (filter.fav ? state.favs.includes(g.id) : !g.archived) && (!filter.cat || g.category_id === filter.cat) && words.every(w =>
     `${g.name} ${catName(g.category_id)} ${g.subcategory || ''} ${g.starting_position || ''} ${g.objectives.map(o => o.description).join(' ')}`.toLowerCase().includes(w)));
+  if (filter.fav && !favCount()) return '<p class="empty">No favorites yet. Tap the ☆ next to any game you enjoy and it shows up here.</p>';
   if (!hit.length) return '<p class="empty">No games match. Try a different word or position.</p>';
   const picked = new Set(state.active?.games), used = new Set(state.active?.rounds.map(r => r.g));
   if (state.timer) used.add(state.timer.g);
   return [{ id: FREE.category_id, name: catName(FREE.category_id) }, ...cats].map(c => {
     const list = hit.filter(g => g.category_id === c.id);
-    return list.length ? `<h2>${esc(c.name)}</h2><ul class="list">${list.map(g => `<li><a class="row" href="#/game/${esc(g.id)}"><span class="grow"><b>${esc(g.name)}</b><span class="small muted">${esc(g.starting_position || g.objectives[0]?.description || 'No set game')}</span></span></a>
+    return list.length ? `<h2>${esc(c.name)}</h2><ul class="list">${list.map(g => `<li><a class="row" href="#/game/${esc(g.id)}"><span class="grow"><b>${esc(g.name)}</b><span class="small muted">${esc(g.starting_position || g.objectives[0]?.description || 'No set game')}</span></span></a>${starButton(g.id)}
       ${used.has(g.id) ? '<button class="side on" disabled>Played</button>' : `<button class="side ${picked.has(g.id) ? 'on' : ''}" data-do="pick" data-g="${esc(g.id)}" aria-pressed="${picked.has(g.id)}" aria-label="${esc(g.name)} on today's list">${picked.has(g.id) ? 'Added' : 'Add'}</button>`}</li>`).join('')}</ul>` : '';
   }).join('');
 }
@@ -563,6 +656,28 @@ function playedChart(s) {
   const list = filter.allGames ? s.played : s.played.slice(0, 10);
   return `${tabs}<p class="small muted">Time on each game, most played first. Tap one to open it.</p><div class="bars">${list.map(g => `<a class="gamebar" href="#/game/${esc(g.g)}"><span class="lab"><span>${esc(gameName(g.g))} <span class="small muted">${plural(g.n, 'round')}</span></span><span class="num">${human(g.s)}</span></span>${bar(g.s, s.played[0].s)}</a>`).join('')}</div>
     ${s.played.length > 10 ? `<button data-do="all-games" style="width:100%;margin-top:12px">${filter.allGames ? 'Show top 10' : `Show all ${s.played.length} games`}</button>` : ''}`;
+}
+
+// What has been typed so far. It survives looking at another page or a timer ending.
+let draft = { for: null };
+const ROLE_PAIRS = ['Top', 'Bottom', 'Attacker', 'Defender', 'Player A', 'Player B', 'Front', 'Back'];
+const roleName = s => { const t = s.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
+function gameForm(id) {
+  const real = cats.filter(c => gamesFile.categories?.some(x => String(x?.id) === c.id)); // not the stand-in "Other"
+  if (draft.for !== id) {
+    const g = state.added.find(x => x.id === id), [a, b] = g?.objectives || [], text = l => (l || []).map(x => x.description ?? x).join('\n');
+    draft = { for: id, name: g?.name || '', cat: [g?.category_id, filter.cat].find(v => real.some(c => c.id === v)) || '', start: g?.starting_position || '', roleA: a ? roleName(a.role) : 'Top', doA: a?.description || '', roleB: b ? roleName(b.role) : 'Bottom', doB: b?.description || '', constraints: text(g?.constraints), progressions: text(g?.progressions), resets: text(g?.reset_conditions), notes: g?.coaching_notes || '' };
+  }
+  const box = (k, label, hint, rows) => `<label>${label}${rows ? `<textarea data-draft="${k}" rows="${rows}" maxlength="2000" placeholder="${hint}">${esc(draft[k])}</textarea>` : `<input data-draft="${k}" maxlength="${k === 'name' ? 80 : 1000}" value="${esc(draft[k])}" placeholder="${hint}" autocomplete="off">`}</label>`;
+  const side = (n, hint) => `<div class="two who"><label>Who<input data-draft="role${n}" list="roles" maxlength="40" value="${esc(draft[`role${n}`])}" autocomplete="off"></label><label>Their goal<textarea data-draft="do${n}" rows="2" maxlength="1000" placeholder="${hint}">${esc(draft[`do${n}`])}</textarea></label></div>`;
+  return `<a class="back" href="${id === 'new' ? '#/games' : `#/game/${esc(id)}`}">‹ Back</a><h1>${id === 'new' ? 'Add a game' : 'Edit game'}</h1>
+    ${box('name', 'Name', 'What you call it')}
+    <label>Position<select data-draft="cat"><option value="">Choose one</option>${real.map(c => `<option value="${esc(c.id)}" ${draft.cat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+    ${box('start', 'Starting position (optional)', 'How they begin')}
+    <h2>Goals</h2>${side('A', 'Pass to side control')}${side('B', 'Sweep or stand up')}<p class="small muted">If both have the same goal, fill in the first and leave the second goal empty.</p>
+    <datalist id="roles">${ROLE_PAIRS.map(r => `<option value="${r}">`).join('')}</datalist>
+    <h2>More detail (optional)</h2>${box('constraints', 'Constraints', 'One per line', 2)}${box('progressions', 'Progressions', 'One per line', 2)}${box('resets', 'Reset when', 'One per line', 2)}${box('notes', 'Coaching notes', 'Anything else', 2)}
+    <div class="actions"><button class="primary big" data-do="save-game">${id === 'new' ? 'Add game' : 'Save changes'}</button></div>`;
 }
 
 const sideClasses = () => filter.side === 'taught' ? taught() : taken();
@@ -583,8 +698,9 @@ const route = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try
 function render() {
   const [name, arg] = route(), key = Object.hasOwn(screens, name) ? name : 'today';
   view.innerHTML = screens[key](arg);
+  showTrouble();
   $('#tab-students').hidden = !state.coaching.on;
-  const tab = { game: state.active?.games.includes(arg) ? 'today' : 'games', class: 'history', share: 'history', progress: 'history', student: 'students', setup: 'today', run: 'today', partners: 'today', suggest: 'today', repeat: 'today', usage: 'games', here: state.active?.id === arg || arg === 'new' ? 'today' : 'history' }[key] || key;
+  const tab = { game: state.active?.games.includes(arg) ? 'today' : 'games', class: 'history', share: 'history', progress: 'history', student: 'students', setup: 'today', run: 'today', partners: 'today', suggest: 'today', repeat: 'today', usage: 'games', 'new-game': 'games', 'edit-game': 'games', here: state.active?.id === arg || arg === 'new' ? 'today' : 'history' }[key] || key;
   document.querySelectorAll('#tabs a').forEach(a => a.hash === `#/${tab}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   tick();
 }
@@ -751,11 +867,11 @@ function preview(c) {
     ${running ? '<p class="note">This is the class you are running now, so it will be in your history when you finish it.</p>' : mine ? '<p class="note">This class is already in your history. You can replace your copy with this one.</p>' : ''}
     ${sameDay ? '<p class="note">You already have a class on this day. If you timed the same one yourself, adding this would count it twice.</p>' : ''}
     ${isIOS && !installed() ? '<p class="note">This will be saved in this browser. If you use the home screen app, copy the code and add it there instead.<br><button data-do="copy-pending" style="margin-top:8px">Copy code</button></p>' : ''}
-    ${running ? '' : `<p class="small">Untick any rounds you sat out.</p>${c.rounds.map((r, i) => `<label class="check"><input type="checkbox" data-r="${i}" checked><span>${esc(gameName(r.g))}</span><span class="num">${clock(r.s)}</span></label>`).join('')}
+    ${running ? '' : `<p class="small">Untick any rounds you sat out. Tap ☆ on a game you enjoyed to save it to your favorites.</p>${c.rounds.map((r, i) => `<div class="pick"><label class="check"><input type="checkbox" data-r="${i}" checked><span>${esc(gameName(r.g))}</span><span class="num">${clock(r.s)}</span></label>${starButton(r.g)}</div>`).join('')}
     <label>My notes (optional)<textarea id="new-note" rows="3" maxlength="${NOTE_MAX}" placeholder="What worked? What did you find out?">${esc(mine?.note)}</textarea></label><p class="small muted">Only you can see these. You can add or change them later in History.</p>`}
     <div class="actions"><button data-do="close">${running ? 'Close' : 'Cancel'}</button>${running ? '' : `<button class="primary" data-do="accept">${mine ? 'Replace my copy' : 'Add to my history'}</button>`}</div>`);
 }
-const backupFile = () => new File([backupText(state.classes, state.me, coachData())], `eco-jj-backup-${localDate()}.txt`, { type: 'text/plain' });
+const backupFile = () => new File([backupText(state.classes, state.me, coachData(), state.favs, state.added)], `eco-jj-backup-${localDate()}.txt`, { type: 'text/plain' });
 // Every backup needs an owner. Once one has been made, the name is fixed.
 function takeName() {
   if (state.locked) return true;
@@ -765,11 +881,24 @@ function takeName() {
   return true;
 }
 let toRestore = null;
-function restoreFrom(b) {
+// own: take on the backup's name as well. Either all of it is restored or nothing changes.
+function restoreFrom(b, own) {
+  let done;
+  if (!attempt(() => { if (own) { state.me = b.name; state.locked = true; } done = addBackup(b); })) {
+    toRestore = { ...b, own };
+    return noRoom(b.coaching?.classes.some(c => c.date < yearsAgo(2)) ? '<button class="primary" data-do="restore-recent">Restore without attendance over 2 years old</button>' : '');
+  }
+  done(); checkRoom(); closeDialog();
+}
+const yearsAgo = n => { const d = new Date(); d.setFullYear(d.getFullYear() - n); return localDate(d.getTime()); };
+function addBackup(b) {
   const have = new Set([...state.classes.map(c => c.id), state.active?.id]);
   const fresh = b.classes.filter(c => !have.has(c.id) && have.add(c.id));
-  const empty = !state.classes.length && !coachData(), before = JSON.stringify(coachData());
-  state.classes.push(...fresh);
+  const stars = b.favs.filter(g => !state.favs.includes(g));
+  const empty = !state.classes.length && !coachData() && !state.favs.length && !state.added.length, before = JSON.stringify(coachData());
+  state.classes.push(...fresh); state.favs.push(...stars);
+  const made = b.added.filter(g => !games.has(g.id));
+  state.added.push(...made);
   // Bring back notes for classes already here, but never write over one.
   let notes = 0;
   for (const c of b.classes) { const mine = state.classes.find(x => x.id === c.id); if (c.note && mine && !mine.note) { mine.note = c.note; notes++; } }
@@ -777,11 +906,13 @@ function restoreFrom(b) {
     const { students, classes } = mergeCoaching(state.coaching, b.coaching);
     state.coaching = { on: true, students, classes };
   }
-  save();
-  if (empty && b.name) { state.backup = backupMark(state.classes, Date.now(), coachData()); save(); } // a new phone that now matches its backup
-  render();
-  const roster = JSON.stringify(coachData()) !== before;
-  toast(roster ? `${plural(fresh.length, 'class')} and student attendance restored` : fresh.length ? `${plural(fresh.length, 'class')} restored` : notes ? `Notes restored for ${plural(notes, 'class')}` : 'Everything in that backup is already here', 4000);
+  return () => {
+    buildGames();
+    if (empty && b.name) { state.backup = backupMark(state.classes, Date.now(), coachData(), state.favs, state.added); save(); } // a new phone that now matches its backup
+    render();
+    const roster = JSON.stringify(coachData()) !== before;
+    toast(roster ? `${plural(fresh.length, 'class')} and student attendance restored` : fresh.length ? `${plural(fresh.length, 'class')} restored` : notes ? `Notes restored for ${plural(notes, 'class')}` : stars.length ? `${plural(stars.length, 'favorite game')} restored` : made.length ? `${plural(made.length, 'game')} you added restored` : 'Everything in that backup is already here', 4000);
+  };
 }
 function backedUp(mark) { state.locked = true; state.backup = mark; save(); closeDialog(); render(); toast('Backup made. Check the file is where you want it.', 5000); }
 const pickFile = accept => new Promise(res => {
@@ -832,9 +963,9 @@ async function scan() {
 
 // ---------- Editing ----------
 let editing = null;
-function timeDialog(heading, secs, kind, extra = '') {
-  openDialog(`<h2>${esc(heading)}</h2><div class="two"><label>Minutes<input id="mm" type="number" inputmode="numeric" min="0" max="360" value="${Math.floor(secs / 60)}"></label><label>Seconds<input id="ss" type="number" inputmode="numeric" min="0" max="59" value="${secs % 60}"></label></div>
-    <div class="actions">${extra}<button data-do="close">Cancel</button><button class="primary" data-do="${kind}">Save</button></div>`);
+function timeDialog(heading, secs, kind, extra = '', note = '', cancel = 'Cancel') {
+  openDialog(`<h2>${esc(heading)}</h2>${note ? `<p>${esc(note)}</p>` : ''}<div class="two"><label>Minutes<input id="mm" type="number" inputmode="numeric" min="0" max="360" value="${Math.floor(secs / 60)}"></label><label>Seconds<input id="ss" type="number" inputmode="numeric" min="0" max="59" value="${secs % 60}"></label></div>
+    <div class="actions">${extra}<button data-do="close">${cancel}</button><button class="primary" data-do="${kind}">Save</button></div>`);
 }
 function readTime() {
   const s = (parseInt($('#mm').value, 10) || 0) * 60 + (parseInt($('#ss').value, 10) || 0);
@@ -842,14 +973,25 @@ function readTime() {
   toast('Enter a time between 1 second and 6 hours');
   return 0;
 }
-let incoming = null;
+let incoming = null, exported = null;
 const student = () => state.coaching.students.find(s => s.id === route()[1]);
 const here = () => state.classes.find(c => c.id === route()[1]);
 const commit = () => { save(); closeDialog(); render(); };
 
 const actions = {
   start: d => startRound(d.g),
-  stop() { stopRound(); render(); },
+  stop() { stopRound(); render(); askLong(); },
+  'to-game'(d) { go(`#/game/${d.g}`, true); }, // replaces the page, so the phone's back button still leaves the timer in one step
+  fav(d) {
+    const on = !state.favs.includes(d.g);
+    state.favs = on ? [...state.favs, d.g] : state.favs.filter(g => g !== d.g);
+    save(); navigator.storage?.persist?.().catch(() => {});
+    // Changed in place, so the list doesn't jump and a slip can be undone with another tap.
+    document.querySelectorAll('[data-do=fav]').forEach(b => { if (b.dataset.g === d.g) { b.textContent = on ? '★' : '☆'; b.setAttribute('aria-pressed', on); } });
+    const n = $('#fav-count'); if (n) n.textContent = favCount();
+    toast(on ? 'Added to favorites' : 'Removed from favorites');
+  },
+  'show-favs'(d) { filter.fav = !!d.v; render(); },
   len(d) { state.lengths[route()[1]] = +d.s; save(); render(); },
   'len-custom'() { timeDialog('Round length', state.lengths[route()[1]] || 240, 'save-len'); },
   'save-len'() { const s = readTime(); if (s) { state.lengths[route()[1]] = s; commit(); } },
@@ -863,8 +1005,8 @@ const actions = {
   unpick(d) { state.active.games = state.active.games.filter(g => g !== d.g); save(); render(); },
   finish() {
     if (state.timer) stopRound();
-    if (!state.active?.rounds.length) return render();
-    const id = archive(); save(); go(`#/share/${id}`);
+    if (!state.active?.rounds.length || tooLong !== null) { render(); return askLong(); }
+    const id = archive(); if (save()) checkRoom(); go(`#/share/${id}`);
   },
   reopen() {
     const c = here();
@@ -917,14 +1059,59 @@ const actions = {
     const note = cleanNote($('#new-note').value);
     if (note) c.note = note;
     if (!c.imported) delete c.full; // the person who ran the class edits it directly
-    state.classes = [...state.classes.filter(x => x.id !== c.id), c];
+    if (!attempt(() => { state.classes = [...state.classes.filter(x => x.id !== c.id), c]; })) return noRoom();
+    checkRoom();
     filter.month = c.date.slice(0, 7); filter.side = isTaken(c) ? 'taken' : 'taught';
-    save(); navigator.storage?.persist?.().catch(() => {});
+    navigator.storage?.persist?.().catch(() => {});
     closeDialog(); go('#/history'); toast('Added to your history');
   },
 
   'full-names'(d) { filter.fullNames = d.v; render(); },
   'progress-set'(d) { filter[d.key] = d.v; render(); },
+  'save-game'() {
+    const d = draft, name = d.name.replace(/\s+/g, ' ').trim(), rows = t => t.split('\n');
+    if (!name) { toast('Give the game a name'); return $('[data-draft=name]').focus(); }
+    if (!d.cat) { toast('Choose a position'); return $('[data-draft=cat]').focus(); }
+    if (!d.doA.trim()) { toast('Fill in the first goal'); return $('[data-draft=doA]').focus(); }
+    if ([...games.values()].some(g => g.id !== d.for && g.category_id === d.cat && coachKey(g.name) === coachKey(name))) return toast(`${catName(d.cat)} already has a game with that name`, 4000);
+    const g = makeGame({
+      id: d.for === 'new' ? newGameId(d.cat, id => games.has(id)) : d.for, name, category_id: d.cat, starting_position: d.start, coaching_notes: d.notes,
+      objectives: [{ role: d.roleA, description: d.doA }, { role: d.roleB, description: d.doB }],
+      constraints: rows(d.constraints), progressions: rows(d.progressions), reset_conditions: rows(d.resets),
+    });
+    if (!attempt(() => { state.added = d.for === 'new' ? [...state.added, g] : state.added.map(x => x.id === g.id ? g : x); })) return noRoom();
+    const fresh = d.for === 'new';
+    draft = { for: null }; buildGames(); go(`#/game/${g.id}`, true); toast(fresh ? 'Game added' : 'Game saved');
+  },
+  'delete-game'() {
+    const id = route()[1], n = classRecords().filter(r => r.games.includes(id)).length;
+    if (state.timer?.g === id) return toast('Stop the timer first');
+    openDialog(`<h2>Delete ${esc(gameName(id))}?</h2><p>${n ? `It was played in ${plural(n, 'class')}. Those keep their times but will show ${esc(id)} instead of its name. ` : ''}This can't be undone.</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-delete-game">Delete</button></div>`);
+  },
+  'really-delete-game'() {
+    const id = route()[1];
+    if (state.active && !played(id)) state.active.games = state.active.games.filter(g => g !== id);
+    state.added = state.added.filter(g => g.id !== id); state.favs = state.favs.filter(g => g !== id);
+    save(); buildGames(); closeDialog(); go('#/games', true); toast('Game deleted');
+  },
+  async 'export-games'() {
+    // Start from what is on the site right now, so a change made there since this page loaded isn't undone.
+    let file = gamesFile, latest = false;
+    try {
+      const f = await (await fetch(`${GAMES_FILE}?${Date.now()}`, { cache: 'no-store' })).json();
+      cleanGames(f); file = f; latest = true;
+    } catch { /* offline: use the copy already loaded */ }
+    const have = new Set(file.games.map(g => g?.id)), fresh = state.added.filter(g => !have.has(g.id));
+    exported = new File([exportGames(file, state.added)], GAMES_FILE, { type: 'application/json' });
+    openDialog(`<h2>Export games</h2><p>This makes a new games file with the ${plural(file.games.length, 'game')} on the site${fresh.length ? ` and ${fresh.length} you added:` : ". You haven't added any new ones."}</p>
+      ${fresh.length ? `<ul>${fresh.map(g => `<li>${esc(g.name)} <span class="small muted">${esc(catName(g.category_id))}</span></li>`).join('')}</ul>` : ''}
+      ${latest ? '' : '<p class="note">The app couldn\'t check the site, so this uses the copy on your phone. If the file on the site was changed recently, connect and export again.</p>'}
+      <p><b>To update the site:</b></p><ol><li>Save the file.</li><li>On GitHub, open the folder that has the app's files and choose <b>Add file</b>, then <b>Upload files</b>.</li><li>Upload it and tap <b>Commit changes</b>. It replaces the old one.</li></ol>
+      <p class="small muted">The name must be exactly <b>${GAMES_FILE}</b>. If your device added something like (1), rename it first. Everyone gets the new games the second time they open the app after the site updates.</p>
+      <div class="actions"><button data-do="close">Cancel</button><button class="primary" data-do="save-export">Save file</button></div>`);
+  },
+  async 'save-export'() { if (isIOS ? await shareFile(exported) : download(exported)) closeDialog(); },
+  more(d) { filter.more[d.key] = (filter.more[d.key] || 30) + 50; render(); $('[data-do=more]')?.focus({ preventScroll: true }); },
   cheered() { cheer(newMilestones()); render(); },
   chart(d) { filter.chart = d.v; render(); },
   'all-games'() { filter.allGames = !filter.allGames; render(); },
@@ -1000,7 +1187,7 @@ const actions = {
   'really-delete-student'() {
     const { id } = student();
     state.coaching.students = state.coaching.students.filter(s => s.id !== id);
-    state.coaching.classes.forEach(c => delete c.marks[id]);
+    state.coaching.classes.forEach(c => { if (Object.hasOwn(c.marks, id)) { const { [id]: _, ...marks } = c.marks; c.marks = marks; } });
     save(); closeDialog(); go('#/students', true); toast('Student deleted');
   },
   'send-attendance'() { openDialog('<h2>Send attendance</h2><p>This makes a file with your student names and who came to each class. Send it only to another coach.</p><p class="small muted">They open Students and tap <b>Add another coach\'s</b>. To match both ways, have them send theirs back.</p><div class="actions"><button data-do="close">Cancel</button><button class="primary" data-do="really-send">Send file</button></div>'); },
@@ -1015,7 +1202,10 @@ const actions = {
       ${m.added.length ? `<p><b>New students:</b> ${esc(m.added.join(', '))}</p><p class="small muted">If one of these is someone you already have under a different spelling, add the file, then change their name to match yours. You'll be asked to combine them.</p>` : '<p>Every student in it is already on your list.</p>'}
       <div class="actions"><button data-do="close">Cancel</button><button class="primary" data-do="merge-attendance">Add</button></div>`);
   },
-  'merge-attendance'() { const { students, classes } = mergeCoaching(state.coaching, incoming); Object.assign(state.coaching, { students, classes }); commit(); toast('Attendance added'); },
+  'merge-attendance'() {
+    if (!attempt(() => { const { students, classes } = mergeCoaching(state.coaching, incoming); Object.assign(state.coaching, { students, classes }); })) return noRoom();
+    checkRoom(); closeDialog(); render(); toast('Attendance added');
+  },
   'share-image': () => cardFile && shareFile(cardFile),
   async 'share-link'() {
     const url = linkFor(original(here()));
@@ -1042,14 +1232,14 @@ const actions = {
     const steps = isIOS ? `<li>Tap <b>${canSend ? 'Choose where to save' : 'Download'}</b> below.</li><li>Choose <b>Save to Files</b>.</li><li>Pick <b>iCloud Drive</b>, then tap <b>Save</b>.</li>`
       : canSend ? '<li>Tap <b>Choose where to save</b> below.</li><li>Choose <b>Drive</b>, then tap <b>Save</b>.</li>'
       : '<li>Tap <b>Download</b> below. The file goes to your Downloads folder.</li><li>Upload it to Google Drive or another place off this device.</li>';
-    openDialog(`<h2>Save a backup</h2><p>This makes one small file (${Math.max(1, Math.round(file.size / 1024))} KB) with all ${plural(state.classes.length, 'class')}${coachData() ? ' and your student attendance' : ''}.</p>${coachData() ? '<p class="note">It includes student names, so keep it somewhere private.</p>' : ''}
+    openDialog(`<h2>Save a backup</h2><p>This makes one small file (${Math.max(1, Math.round(file.size / 1024))} KB) with all ${plural(state.classes.length, 'class')}${coachData() ? ', your student attendance' : ''}${state.favs.length ? ` and ${plural(state.favs.length, 'favorite game')}` : ''}.</p>${coachData() ? '<p class="note">It includes student names, so keep it somewhere private.</p>' : ''}
       ${state.locked ? `<p>It will be saved as <b>${esc(state.me)}</b>'s history.</p>` : `<label>Your name<input id="owner" maxlength="40" value="${esc(state.me)}" placeholder="First and last name" autocomplete="name" autocapitalize="words"></label><p class="small muted">This marks the backup as yours. Check the spelling, because it can't be changed after your first backup.</p>`}
       <ol>${steps}</ol><p class="small muted">No cloud storage? Email the file to yourself instead. Each backup has everything, so you only need the newest one.</p>
       <p class="small muted">File name: ${esc(file.name)}</p>
       <div class="actions"><button data-do="close">Cancel</button>${canSend && !isIOS ? '<button data-do="backup-download">Download</button>' : ''}<button class="primary" data-do="${canSend ? 'backup-send' : 'backup-download'}">${canSend ? 'Choose where to save' : 'Download'}</button></div>`);
   },
-  async 'backup-send'() { if (!takeName()) return; const mark = backupMark(state.classes, Date.now(), coachData()); if (await shareFile(backupFile())) backedUp(mark); },
-  'backup-download'() { if (!takeName()) return; const mark = backupMark(state.classes, Date.now(), coachData()); download(backupFile()); backedUp(mark); },
+  async 'backup-send'() { if (!takeName()) return; const mark = backupMark(state.classes, Date.now(), coachData(), state.favs, state.added); if (await shareFile(backupFile())) backedUp(mark); },
+  'backup-download'() { if (!takeName()) return; const mark = backupMark(state.classes, Date.now(), coachData(), state.favs, state.added); download(backupFile()); backedUp(mark); },
   'backup-later'() { state.backup.later = Date.now() + 7 * 864e5; save(); render(); },
   async restore() {
     const f = await pickFile('.txt,.json,text/plain,application/json');
@@ -1061,7 +1251,26 @@ const actions = {
     toRestore = b;
     openDialog(`<h2>Are you ${esc(b.name)}?</h2><p>This backup belongs to <b>${esc(b.name)}</b>. Restoring it sets this app to that name, and it can't be changed afterwards.</p><div class="actions"><button data-do="close">Cancel</button><button class="primary" data-do="restore-owner">Yes, restore</button></div>`);
   },
-  'restore-owner'() { state.me = toRestore.name; state.locked = true; closeDialog(); restoreFrom(toRestore); },
+  'restore-owner'() { closeDialog(); restoreFrom(toRestore, true); },
+  'restore-recent'() { closeDialog(); restoreFrom({ ...toRestore, coaching: { ...toRestore.coaching, classes: toRestore.coaching.classes.filter(c => c.date >= yearsAgo(2)) } }, toRestore.own); },
+  'room-later'() { state.roomLater = Date.now() + 30 * 864e5; save(); render(); },
+  'make-room'() {
+    const years = [1, 2, 3, 4, 5].map(y => [y, state.coaching.classes.filter(c => c.date < yearsAgo(y)).length]).filter(x => x[1]);
+    openDialog(`<h2>Make room</h2>${damaged ? '<p>A damaged copy of your old history is taking up space. Once your history is restored, remove it.</p><div class="actions"><button data-do="drop-damaged">Remove damaged copy</button></div>' : ''}
+      <p><b>1. Save a backup.</b> It keeps everything, including what you remove here. Last backup: ${state.backup.at ? niceDate(localDate(state.backup.at)) : 'never'}.</p><div class="actions"><button data-do="backup">Save backup</button></div>
+      ${years.length ? `<p><b>2. Remove old attendance.</b> Your classes and their times stay in History, but students' class counts will only go back this far.</p>
+      <select id="old-years" aria-label="Which attendance to remove">${years.reverse().map(([y, n]) => `<option value="${y}">Older than ${plural(y, 'year')} (${plural(n, 'class')})</option>`).join('')}</select>
+      <div class="actions"><button data-do="close">Cancel</button><button class="danger" data-do="clear-old">Remove</button></div>`
+      : '<p><b>2. Delete old classes.</b> Open ones you no longer need in History and remove them.</p><div class="actions"><button data-do="close">Close</button></div>'}`);
+  },
+  'clear-old'() {
+    const y = +$('#old-years').value, n = state.coaching.classes.filter(c => c.date < yearsAgo(y)).length;
+    openDialog(`<h2>Remove this attendance?</h2><p>Who came to ${plural(n, 'class')} before ${niceDate(yearsAgo(y))} will be erased from this phone. ${state.backup.at ? `Only a backup can bring it back, and your last one was ${niceDate(localDate(state.backup.at))}.` : "<b>You haven't saved a backup, so it can't be brought back.</b>"}</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-clear-old" data-y="${y}">Remove</button></div>`);
+  },
+  'really-clear-old'(d) { state.coaching.classes = state.coaching.classes.filter(c => c.date >= yearsAgo(+d.y)); const ok = save(); checkRoom(); closeDialog(); render(); if (ok) toast('Old attendance removed'); },
+  'drop-damaged'() { openDialog('<h2>Remove the damaged copy?</h2><p>The app can\'t read it, and this can\'t be undone. If you have no backup, download it first in case someone can recover it.</p><div class="actions"><button data-do="close">Keep it</button><button data-do="save-damaged">Download</button><button class="danger" data-do="really-drop-damaged">Remove</button></div>'); },
+  'save-damaged'() { download(new File([store.getItem(KEY + '.damaged')], 'eco-jj-damaged.txt', { type: 'text/plain' })); },
+  'really-drop-damaged'() { store.removeItem(KEY + '.damaged'); damaged = false; save(); checkRoom(); closeDialog(); render(); toast('Damaged copy removed'); },
   async install() { await installPrompt?.prompt(); installPrompt = null; render(); },
 };
 
@@ -1074,6 +1283,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'q' || e.target.id === 'cat') { filter[e.target.id] = e.target.value; $('#results').innerHTML = results(); }
   if (e.target.id === 'use-cat') { filter.useCat = e.target.value; filter.useAll = false; render(); $('#use-cat').focus(); }
   if (e.target.id === 'find') $('#present').innerHTML = presentList(route()[1], e.target.value);
+  if (e.target.dataset.draft) draft[e.target.dataset.draft] = e.target.value;
   if (e.target.dataset.pic) {
     const s = state.coaching.students.find(x => x.id === e.target.dataset.pic);
     if (e.target.checked) delete s.noPic; else s.noPic = true;
@@ -1107,7 +1317,8 @@ function arrive() {
   closeDialog(); render(); scrollTo(0, 0);
 }
 addEventListener('hashchange', arrive);
-addEventListener('storage', e => { if (e.key === KEY) { state = load(); closeDialog(); render(); } });
+addEventListener('beforeunload', e => { if (unsaved && store) e.preventDefault(); });
+addEventListener('storage', e => { if (e.key === KEY) { state = load(); if (gamesFile) buildGames(); closeDialog(); render(); } });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (state.timer) keepAwake();
@@ -1119,18 +1330,24 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt
 
 // ---------- Start ----------
 try {
-  const res = await fetch('ecological_jiu_jitsu_games.json');
+  const res = await fetch(GAMES_FILE);
   if (!res.ok) throw new Error(res.status);
-  const data = await res.json();
-  cats = data.categories;
-  games = new Map([...data.games, FREE].map(g => [g.id, g]));
-  repeated = new Set(data.games.map(g => g.name).filter((n, i, all) => all.indexOf(n) !== i));
+  const text = await res.text();
+  if (text.trimStart().startsWith('<')) throw new Error('Got a web page instead of the games'); // such as a wifi sign-in page
+  gamesFile = JSON.parse(text.replace(/^\uFEFF/, ''));
+  cleanGames(gamesFile); // stops here if it isn't a games file at all
+  // Once an added game is in the published file, the file's version is the one to use.
+  const published = new Set(gamesFile.games.map(g => g?.id));
+  if (state.added.some(g => published.has(g.id))) { state.added = state.added.filter(g => !published.has(g.id)); save(); }
+  buildGames();
+  checkRoom();
   rollOver();
   arrive();
   if (state.timer) keepAwake();
   setInterval(tick, 200);
 } catch (e) {
   console.error(e);
-  view.innerHTML = '<h1>Could not load the games</h1><p>Check your connection and open the app again. Your history is safe.</p>';
+  view.innerHTML = e instanceof SyntaxError ? `<h1>The games file has a mistake</h1><p>The app can't read <b>${GAMES_FILE}</b>. Whoever edits it should look for a missing or extra comma, quote or bracket. Your history is safe.</p><p class="small muted">${esc(e.message)}</p>`
+    : '<h1>Could not load the games</h1><p>Check your connection and open the app again. Your history is safe.</p>';
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);

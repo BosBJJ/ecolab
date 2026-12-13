@@ -1,7 +1,7 @@
 // Pure logic: no DOM, no storage. Shared by the app and easy to test in Node.
 
 export const MAX_SECONDS = 6 * 3600;
-const MAX_ROUNDS = 300;
+const MAX_ROUNDS = 5000; // far more than any real class, so nothing real is ever refused
 
 export const newId = () => {
   const a = crypto.getRandomValues(new Uint8Array(8));
@@ -45,6 +45,72 @@ export const byGame = rounds => {
     m.set(r.g, e);
   }
   return [...m.values()];
+};
+
+// ---------- Games file ----------
+// The file is edited by hand, so a slip in one game must not break the rest, and every game needs an id that
+// works in share codes. Repairs give the same result on every phone. Returns { cats, games, problems }.
+const GAME_ID = /^[A-Za-z0-9-]{1,16}$/;
+export const cleanGames = data => {
+  if (!Array.isArray(data?.games)) throw new SyntaxError('It has no "games" list.');
+  const problems = [], cats = [], games = [], seen = new Set(['Free-Roll']), copies = new Set();
+  const str = v => typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  const texts = v => (Array.isArray(v) ? v : v ? [v] : []).map(x => str(x?.description ?? x)).filter(t => t.trim());
+  for (const c of Array.isArray(data.categories) ? data.categories : []) {
+    const id = str(c?.id);
+    if (!id || cats.some(x => x.id === id)) problems.push(`A position has ${id ? `the same id as another: ${id}` : 'no id'}, so it was skipped.`);
+    else cats.push({ id, name: str(c.name) || id });
+  }
+  data.games.forEach((g, i) => {
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return problems.push(`Entry ${i + 1} is not a game, so it was skipped.`);
+    const given = str(g.id), name = str(g.name).trim() ? str(g.name) : given || `Game ${i + 1}`, copy = JSON.stringify(g);
+    if (copies.has(copy)) return problems.push(`"${name}" is in the file twice, so the second copy was skipped.`);
+    copies.add(copy);
+    if (name !== g.name) problems.push(`Entry ${i + 1} has no name. It shows as "${name}".`);
+    let id = given;
+    if (!GAME_ID.test(id) || seen.has(id)) {
+      problems.push(!id ? `"${name}" has no id.` : seen.has(id) ? `"${name}" has the same id as another game: ${id}` : `"${name}" has an id that can't be shared: ${id}. Use only letters, numbers and dashes, 16 at most.`);
+      for (let n = 0; n === 0 || seen.has(id); n++) id = `X-${check(`${given}\n${name}\n${n || ''}`)}`;
+    }
+    seen.add(id);
+    const at = str(g.category_id), cat = cats.find(c => c.id === at) || (at && cats.find(c => same(c.id, at) || same(c.name, at)));
+    if (!cat) problems.push(`"${name}" has ${at ? `a position that isn't in the file: ${at}` : 'no position'}. It is listed under Other.`);
+    if (!Array.isArray(g.objectives)) problems.push(`"${name}" has no list of objectives.`);
+    games.push({
+      ...g, id, name, category_id: cat ? cat.id : 'other', archived: g.archived === true || g.archived === 'true',
+      subcategory: str(g.subcategory), starting_position: str(g.starting_position), coaching_notes: str(g.coaching_notes),
+      objectives: (Array.isArray(g.objectives) ? g.objectives : g.objectives ? [g.objectives] : []).map(o => ({ role: str(o?.role).trim() || 'objective', description: str(o?.description ?? o) })).filter(o => o.description.trim()),
+      constraints: texts(g.constraints), progressions: texts(g.progressions), reset_conditions: texts(g.reset_conditions),
+    });
+  });
+  if (games.some(g => g.category_id === 'other') && !cats.some(c => c.id === 'other')) cats.push({ id: 'other', name: 'Other' });
+  return { cats, games, problems };
+};
+
+// Games written in the app, in the same shape as the games file. The random ending means two coaches' new
+// games never clash, and once a game is in the published file its id is how the app knows.
+export const newGameId = (cat, used) => {
+  const start = cat.replace(/[^A-Za-z0-9]/g, '').slice(0, 10) || 'G';
+  for (;;) { const id = `${start}-${newId().slice(0, 4)}`; if (!used(id)) return id; }
+};
+// Tidies a game from the form or a backup. Returns null when unusable.
+export const makeGame = g => {
+  const line = (v, max = 1000) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+  const lines = v => (Array.isArray(v) ? v : []).slice(0, 30).map(x => line(x?.description ?? x)).filter(Boolean);
+  if (!g || !GAME_ID.test(g.id) || !line(g.name)) return null;
+  return {
+    id: g.id, name: line(g.name, 80), category_id: line(g.category_id, 40), subcategory: line(g.subcategory) || null, starting_position: line(g.starting_position) || null,
+    objectives: (Array.isArray(g.objectives) ? g.objectives : []).slice(0, 10).map(o => ({ role: line(o?.role, 40).toLowerCase().replace(/ /g, '_') || 'objective', description: line(o?.description) })).filter(o => o.description),
+    constraints: lines(g.constraints), progressions: lines(g.progressions).map(description => ({ description })), reset_conditions: lines(g.reset_conditions),
+    tags: [], coaching_notes: typeof g.coaching_notes === 'string' ? g.coaching_notes.trim().slice(0, 2000) : '', archived: false,
+  };
+};
+export const cleanAdded = a => (Array.isArray(a) ? a : []).map(makeGame).filter(Boolean);
+// The published file with the new games on the end. Everything already in it stays as it was.
+export const exportGames = (file, added) => {
+  const have = new Set(file.games.map(g => g?.id));
+  return JSON.stringify({ ...file, games: [...file.games, ...added.filter(g => !have.has(g.id))] }, null, 2);
 };
 
 // ---------- Share codes ----------
@@ -114,7 +180,7 @@ export const cleanClass = c => {
   if (!c.rounds.length || c.rounds.length > MAX_ROUNDS) return null;
   const rounds = [];
   for (const r of c.rounds) {
-    if (!r || !/^[A-Za-z0-9-]{1,16}$/.test(r.g) || !Number.isInteger(r.s) || r.s < 1 || r.s > MAX_SECONDS) return null;
+    if (!r || !GAME_ID.test(r.g) || !Number.isInteger(r.s) || r.s < 1 || r.s > MAX_SECONDS) return null;
     rounds.push({ g: r.g, s: r.s });
   }
   const out = { id: c.id, date: c.date, name: text(c.name), coach: text(c.coach), rounds, imported: !!c.imported };
@@ -326,7 +392,7 @@ export const cleanCoaching = d => {
   const known = new Set(students.map(s => s.id));
   const classes = d.classes.filter(c => c && /^[a-z0-9]{4,20}$/.test(c.id) && isDate(c.date) && c.marks && typeof c.marks === 'object').map(c => ({
     id: c.id, date: c.date, name: text(c.name), coach: text(c.coach),
-    games: (Array.isArray(c.games) ? c.games : []).filter(g => /^[A-Za-z0-9-]{1,16}$/.test(g)),
+    games: (Array.isArray(c.games) ? c.games : []).filter(g => GAME_ID.test(g)),
     marks: Object.fromEntries(Object.entries(c.marks).filter(([id, t]) => known.has(id) && Number.isFinite(t) && t)),
   }));
   return { students, classes };
@@ -336,27 +402,79 @@ export const readAttendance = raw => {
   try { const d = JSON.parse(raw); return d.app === 'ecojj-attendance' ? cleanCoaching(d) : null; } catch { return null; }
 };
 
+// ---------- Saving attendance in less room ----------
+// Phones give a website only a few megabytes, and attendance is most of what a busy coach stores. On the phone
+// it is kept as packed: { ids, list: [[class id, marks, date?, name, coach, games]] }. Details are left out for
+// classes the phone already has. marks is "s<time> <student>+<later>...", in seconds (or "m", milliseconds), base 36,
+// with - for unticked. Nothing is lost: unpacking gives back exactly the same data. Backups don't use this.
+const packed = new WeakMap(); // marks object -> its text, so only what changed is worked out again
+let packedFor = '';
+const packMarks = (marks, at) => {
+  let unit = 1000, min = Infinity;
+  const all = Object.entries(marks);
+  for (const [id, t] of all) {
+    if (!at.has(id) || !Number.isSafeInteger(t) || !t) return marks; // unexpected, so keep it as it is
+    if (t % 1000) unit = 1;
+    min = Math.min(min, Math.abs(t));
+  }
+  return (unit === 1000 ? 's' : 'm') + (all.length ? min / unit : 0).toString(36) + all.map(([id, t]) => ` ${at.get(id)}${t > 0 ? '+' : '-'}${t === min || t === -min ? '' : ((Math.abs(t) - min) / unit).toString(36)}`).join('');
+};
+const unpackMarks = (m, ids) => {
+  if (typeof m !== 'string') return m || {};
+  const [head, ...rest] = m.split(' '), unit = head[0] === 's' ? 1000 : 1, min = parseInt(head.slice(1), 36), out = {};
+  for (const x of rest) {
+    const [, who, sign, later] = /^(\w+)([+-])(\w*)$/.exec(x);
+    out[ids[parseInt(who, 36)]] = (min + (later ? parseInt(later, 36) : 0)) * unit * (sign === '+' ? 1 : -1);
+  }
+  return out;
+};
+// Marks objects must be replaced, not changed in place, or the remembered text goes stale.
+export const packCoaching = (coaching, live) => {
+  const ids = coaching.students.map(s => s.id), at = new Map(ids.map((id, i) => [id, i.toString(36)])), key = ids.join(), fresh = packedFor !== key;
+  packedFor = key;
+  const list = coaching.classes.map(c => {
+    let m = fresh ? undefined : packed.get(c.marks);
+    if (m === undefined) packed.set(c.marks, m = packMarks(c.marks, at));
+    return live.has(c.id) ? [c.id, m] : [c.id, m, c.date, c.name, c.coach, c.games];
+  });
+  return { ...coaching, classes: [], packed: { ids, list } };
+};
+export const unpackCoaching = (coaching, live) => {
+  if (!coaching?.packed) return coaching;
+  const { packed: { ids, list }, ...rest } = coaching, newer = new Map(rest.classes.map(c => [c.id, c])), classes = [];
+  for (const [id, m, date, name, who, games] of list) {
+    const c = live.get(id), extra = newer.get(id);
+    if (!date && !c) continue;
+    const marks = unpackMarks(m, ids);
+    // Only an older copy of the app writes to `classes` next to a packed list.
+    if (extra) { for (const [s, t] of Object.entries(extra.marks)) marks[s] = latest(t, marks[s]); newer.delete(id); }
+    classes.push(date ? { id, date, name, coach: who, games, marks } : { id, date: c.date, name: c.name || '', coach: c.coach || '', games: [...new Set(original(c).rounds.map(r => r.g))], marks });
+  }
+  return { ...rest, classes: [...classes, ...newer.values()] };
+};
+
 // ---------- Backup ----------
 // b: { at, sum, later } = when the last backup was made, what it contained, and when "Later" runs out.
 // The owner's name is tied to the classes by a checksum, so changing the name in a text editor spoils
 // the file. That stops casual copying only: all of this code is public, so it is not real security.
+export const cleanFavs = a => [...new Set(Array.isArray(a) ? a : [])].filter(g => typeof g === 'string' && GAME_ID.test(g));
 const seal = (name, classes) => check(`${name}\n${JSON.stringify(classes)}`);
-export const backupText = (classes, name = '', coaching) => JSON.stringify({ app: 'ecojj', v: 1, ...(name && { name, seal: seal(name, classes) }), classes, ...(coaching && { coaching }) });
-// Returns { name, classes, coaching } or { error: 'unreadable' | 'changed' }. Backups from before names existed have name ''.
+export const backupText = (classes, name = '', coaching, favs, added) => JSON.stringify({ app: 'ecojj', v: 1, ...(name && { name, seal: seal(name, classes) }), classes, ...(coaching && { coaching }), ...(favs?.length && { favs }), ...(added?.length && { added }) });
+// Returns { name, classes, coaching, favs, added } or { error: 'unreadable' | 'changed' }. Backups from before names existed have name ''.
 export const readBackup = raw => {
   try {
     const d = JSON.parse(raw);
     if (d.app !== 'ecojj') return { error: 'unreadable' };
     if ((d.name || d.seal) && seal(d.name, d.classes) !== d.seal) return { error: 'changed' };
-    return { name: text(d.name), classes: d.classes.map(cleanClass).filter(Boolean), coaching: cleanCoaching(d.coaching) };
+    return { name: text(d.name), classes: d.classes.map(cleanClass).filter(Boolean), coaching: cleanCoaching(d.coaching), favs: cleanFavs(d.favs), added: cleanAdded(d.added) };
   } catch { return { error: 'unreadable' }; }
 };
-export const backupMark = (classes, now = Date.now(), coaching) => ({ at: now, sum: check(backupText(classes, '', coaching)) });
+export const backupMark = (classes, now = Date.now(), coaching, favs, added) => ({ at: now, sum: check(backupText(classes, '', coaching, favs, added)) });
 // Due after 3 classes with no backup, or a month after the last one if anything has changed since.
-export const backupDue = (classes, b, now = Date.now(), coaching) => {
+export const backupDue = (classes, b, now = Date.now(), coaching, favs, added) => {
   if ((!classes.length && !coaching) || now < (b.later || 0)) return false;
   if (!b.at) return classes.length >= 3 || coaching?.classes.length >= 3;
-  return now - b.at >= 30 * 864e5 && check(backupText(classes, '', coaching)) !== b.sum;
+  return now - b.at >= 30 * 864e5 && check(backupText(classes, '', coaching, favs, added)) !== b.sum;
 };
 
 // ---------- Timer ----------
