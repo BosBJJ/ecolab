@@ -1,6 +1,6 @@
 // Offline support. Serves the saved copy right away and refreshes it in the background,
 // so a change you publish appears the next time the app is opened.
-const PREFIX = 'ecojj-', CACHE = PREFIX + 'v8';
+const PREFIX = 'ecojj-', CACHE = PREFIX + 'v17';
 const FILES = ['./', 'styles.css', 'app.js', 'core.js', 'vendor/qrcode.js', 'vendor/jsQR.js', 'ecological_jiu_jitsu_games.json', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(

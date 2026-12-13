@@ -40,6 +40,7 @@ label > input, label > select, label > textarea { margin-top: 5px; font-weight: 
 label.check { display: flex; align-items: center; gap: 12px; font-weight: 400; font-size: 1rem; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); }
 label.check input { width: 22px; height: 22px; min-height: 0; margin: 0; accent-color: var(--accent); flex: none; }
 label.check span:last-child { margin-left: auto; }
+.filters label { margin: 0; }
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
 
 .list { list-style: none; padding: 0; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
@@ -99,9 +100,23 @@ dl.rules dd { margin: 2px 0 0; }
 .coach { font-weight: 600; margin: 4px 0 2px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
 .chips button { font-size: .9rem; padding: 8px 14px; max-width: 100%; overflow-wrap: anywhere; }
+.pairs { list-style: none; counter-reset: p; padding: 0; margin: 14px 0; display: grid; gap: 8px; }
+.pairs li { counter-increment: p; position: relative; padding: 12px 14px 12px 48px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; font-size: 1.25rem; font-weight: 600; line-height: 1.35; }
+.pairs li::before { content: counter(p); position: absolute; left: 16px; color: var(--muted); font-weight: 400; }
+.pairs span { display: block; overflow-wrap: anywhere; }
+.peek { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.big { min-height: 58px; font-size: 1.1rem; }
+.finish { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+.step { display: flex; align-items: center; gap: 4px; flex: none; }
+.step button { width: 46px; padding: 0; font-size: 1.3rem; }
+.step b { width: 30px; text-align: center; font-size: 1.1rem; }
+.makeclass { position: sticky; bottom: calc(var(--nav) + 10px + env(safe-area-inset-bottom)); }
+.makeclass button:disabled { opacity: 1; background: var(--track); color: var(--muted); }
 .present { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
 .present label.check { min-height: 52px; }
-.present label.check span:last-child { margin-left: 0; flex: 1; }
+.present label.check > span:last-child { flex: 1; }
+.present label.check span:last-child { margin-left: 0; }
 .present label.check:last-child { border-bottom: 0; }
 .empty { padding: 28px 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
 .note { padding: 12px 14px; background: var(--track); border-radius: 10px; margin: 12px 0; }
@@ -118,7 +133,7 @@ dl.rules dd { margin: 2px 0 0; }
 dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); overflow: auto; border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: var(--bg); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / .55); }
 dialog h2 { margin: 0 0 8px; font-size: 1.25rem; }
-dialog ol { padding-left: 1.3em; margin: 0 0 12px; }
+dialog ol, dialog ul { padding-left: 1.3em; margin: 0 0 12px; }
 dialog li { margin-bottom: 6px; }
 dialog video { width: 100%; border-radius: 12px; background: #000; display: block; }
 .tiles.two { grid-template-columns: 1fr 1fr; }

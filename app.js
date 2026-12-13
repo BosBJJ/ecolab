@@ -1,4 +1,4 @@
-import { newId, localDate, isDate, clock, human, total, byGame, encode, decode, cleanClass, original, without, coachKey, coachList, isHere, hereCount, studentStats, daysAgo, combineStudents, mergeCoaching, attendanceText, readAttendance, backupText, readBackup, backupMark, backupDue, stats, streak, progress, timerState, MAX_SECONDS } from './core.js';
+import { newId, localDate, isDate, clock, human, total, byGame, encode, decode, cleanClass, GI, isTaken, isTaught, cleanNote, NOTE_MAX, original, without, coachKey, coachList, rotate, haveMet, gameUse, suggestOrder, isHere, hereCount, topStudents, shortName, milestone, studentStats, daysAgo, combineStudents, mergeCoaching, attendanceText, readAttendance, backupText, readBackup, backupMark, backupDue, stats, streak, progress, timerState, MAX_SECONDS } from './core.js';
 
 const $ = s => document.querySelector(s);
 const view = $('#view'), dlg = $('#dlg');
@@ -12,11 +12,17 @@ const installed = () => matchMedia('(display-mode: standalone)').matches || navi
 
 // ---------- Data ----------
 // me: this person's name. locked: the name is on a backup, so it can't change any more.
-// coaching: coach mode and its attendance records. Never part of a class code, link or picture.
+// coaching: coach mode and its attendance records. Never part of a class code, link or class picture.
+// Only the coach's own Share coaching picture can name students, and the coach can leave anyone out.
+// partners: today's pairs, { id: class id, now, prev, away: [students not pairing], sit: spare person sits out }.
+// role: the last teaching choice, used for the next class. See isTaken in core.js.
 // active: class being run now. timer: the running round. classes: finished or imported.
-const blank = () => ({ active: null, timer: null, classes: [], lengths: {}, me: '', cheered: {}, backup: {}, locked: false, coaching: { on: false, students: [], classes: [] } });
+const blank = () => ({ active: null, timer: null, classes: [], lengths: {}, me: '', cheered: {}, backup: {}, locked: false, coaching: { on: false, students: [], classes: [] }, partners: null, role: '' });
 let state = load();
 let games = new Map(), cats = [], repeated = new Set();
+// Rolling without a set game. Timed and shared like a game, but not in the games file, suggestions or game use.
+// Older versions of the app show the id as its name, so keep it readable.
+const FREE = { id: 'Free-Roll', name: 'Free Roll', category_id: 'free', objectives: [] };
 
 function load() {
   const raw = localStorage.getItem(KEY);
@@ -48,12 +54,16 @@ const gameName = id => {
   const g = games.get(id);
   return !g ? id : repeated.has(g.name) ? `${g.name} (${catName(g.category_id)})` : g.name;
 };
-const catName = id => cats.find(c => c.id === id)?.name || 'Other';
+const catName = id => id === FREE.category_id ? 'Free rolling' : cats.find(c => c.id === id)?.name || 'Other';
 const title = c => c.name || 'Class';
+const when = c => [niceDate(c.date), GI[c.gi]].filter(Boolean).join(' · ');
+// Only classes trained in count towards someone's own totals, streaks, milestones and pictures.
+const taken = () => state.classes.filter(isTaken);
+const taught = () => state.classes.filter(isTaught);
 const coached = c => c.coach ? `Coach: ${c.coach}` : '';
 
 function active() {
-  if (!state.active) state.active = { id: newId(), date: localDate(), name: '', coach: '', games: [], rounds: [], touched: Date.now() };
+  if (!state.active) state.active = { id: newId(), date: localDate(), name: '', coach: '', games: [], rounds: [], touched: Date.now(), gi: '', role: state.coaching.on ? state.role : '' };
   return state.active;
 }
 // A class left open from an earlier day goes to history instead of absorbing today's rounds.
@@ -64,15 +74,16 @@ function rollOver() {
   else {
     // Attendance was taken but nothing was timed: leave that class on its own day and start a new one.
     if (hereCount(attendance(a.id))) a.id = newId();
-    a.date = localDate(); a.touched = Date.now();
+    a.date = localDate(); a.touched = Date.now(); a.started = false;
   }
   save();
 }
 const attendance = id => state.coaching.classes.find(c => c.id === id);
 const coachData = () => state.coaching.students.length ? { students: state.coaching.students, classes: state.coaching.classes } : undefined;
+const started = () => !!state.active && !!(state.active.started || state.active.rounds.length || state.timer);
 function archive() {
-  const { id, date, name, coach = '', rounds } = state.active;
-  state.classes.push({ id, date, name, coach, rounds, imported: false });
+  const { id, date, name, coach = '', rounds, note, gi, role } = state.active;
+  state.classes.push({ id, date, name, coach, rounds, imported: false, ...(note && { note }), ...(gi && { gi }), ...(role && { role }) });
   state.active = null;
   return id;
 }
@@ -125,7 +136,7 @@ function tick() {
   const t = state.timer, bar = $('#running');
   if (t && timerState(t).done) {
     stopRound();
-    if (view.contains(document.activeElement) && document.activeElement.matches('input')) bar.hidden = true; // don't wipe what is being typed
+    if (view.contains(document.activeElement) && document.activeElement.matches('input, textarea')) bar.hidden = true; // don't wipe what is being typed
     else render();
     return;
   }
@@ -161,30 +172,41 @@ const roundList = (rounds, where) => `<ul class="list">${rounds.map(({ r, i }, n
 
 // ---------- Screens ----------
 const screens = {
-  today() {
-    const a = state.active;
-    if (!a || !a.games.length) return `<h1>Today</h1><p class="muted">${niceDate(localDate())}</p>${reminder()}
-      <div class="empty"><p>No games picked yet. Choose the games for class, or open any game and start its timer.</p>
-      <a class="btn primary" href="#/games">Choose games</a></div>
-      ${state.coaching.on ? `<div class="actions">${hereButton(a?.id)}</div>` : ''}
-      <h2>Was someone else timing?</h2><p>Add their class to your history from a QR code, screenshot or code.</p>
-      <button data-do="add">Add a shared class</button>`;
-    const per = new Map(byGame(a.rounds).map(e => [e.g, e]));
-    return `<h1>Today</h1><p class="muted">${niceDate(a.date)} · ${human(total(a.rounds))} in ${plural(a.rounds.length, 'round')}</p>
-      <label>Class name (optional)<input id="class-name" maxlength="60" value="${esc(a.name)}" placeholder="Tuesday no-gi" autocomplete="off"></label>
+  // Today has two steps: set up the class, then run it. The tab opens whichever one you are on.
+  today: () => started() ? screens.run() : screens.setup(),
+
+  setup() {
+    const a = state.active || { name: '', coach: '', gi: '', role: state.coaching.on ? state.role : '', games: [] }, on = started(), here = hereNow();
+    return `${on ? '<a class="back" href="#/today">‹ Games</a>' : ''}<h1>${on ? 'Class details' : 'Set up class'}</h1><p class="muted">${niceDate(a.date || localDate())}</p>${on ? '' : reminder()}
+      <label>Class name (optional)<input id="class-name" maxlength="60" value="${esc(a.name)}" placeholder="Tuesday fundamentals" autocomplete="off"></label>
       ${coachField('class-coach', a.coach)}
-      ${state.coaching.on ? `<div class="actions">${hereButton(a.id)}</div>` : ''}
-      <ul class="list">${a.games.map(g => {
+      <div class="seg" role="group" aria-label="Gi or nogi">${Object.entries(GI).map(([v, t]) => `<button data-do="gi" data-v="${v}" aria-pressed="${a.gi === v}">${t}</button>`).join('')}</div>
+      ${state.coaching.on ? `${roleField(a)}<div class="actions">${hereButton(a.id)}</div>${here.length ? `<p class="small muted">${here.map(x => esc(x.name)).join(', ')}</p>` : ''}` : ''}
+      <div class="actions"><button class="primary big" data-do="next">${on ? 'Back to games' : `Next: games${a.games.length ? ` (${a.games.length} picked)` : ''}`}</button></div>
+      ${on ? '' : '<h2>Was someone else timing?</h2><p>Add their class to your history from a QR code, screenshot or code.</p><button data-do="add">Add a shared class</button>'}`;
+  },
+
+  run() {
+    const a = state.active;
+    if (!a) return screens.setup();
+    const per = new Map(byGame(a.rounds).map(e => [e.g, e])), ready = a.rounds.length || state.timer;
+    return `<div class="top"><h1>${esc(a.name || "Today's class")}</h1><a class="btn" href="#/setup">Details</a></div>
+      ${a.coach ? `<p class="coach">${esc(coached(a))}</p>` : ''}<p class="muted">${when(a)}${a.rounds.length ? ` · ${human(total(a.rounds))} in ${plural(a.rounds.length, 'round')}` : ''}</p>
+      ${state.coaching.on ? `<div class="actions">${hereButton(a.id)}${partnersButton()}</div>` : ''}
+      ${a.games.length ? `<ul class="list">${a.games.map(g => {
         const e = per.get(g), run = state.timer?.g === g;
         return `<li><a class="row" href="#/game/${esc(g)}"><span class="grow"><b>${esc(gameName(g))}</b><span class="small muted">${esc(catName(games.get(g)?.category_id))}${run ? ' · running' : ''}</span></span>
           ${belt(e?.n)}<span class="num">${e ? clock(e.s) : ''}</span></a>${e || run ? '' : `<button class="side" data-do="unpick" data-g="${esc(g)}" aria-label="Remove ${esc(gameName(g))}">Remove</button>`}</li>`;
       }).join('')}</ul>
-      <div class="actions"><a class="btn" href="#/games">Add games</a><button class="primary" data-do="finish" ${a.rounds.length || state.timer ? '' : 'disabled'}>Finish and share</button></div>
-      ${a.rounds.length || state.timer ? '' : '<p class="small muted">Open a game and time a round to finish the class.</p>'}`;
+      <div class="actions"><a class="btn" href="#/games">Add games</a>${a.games.includes(FREE.id) ? '' : freeButton}</div>
+      <div class="actions finish"><button class="primary big" data-do="finish" ${ready ? '' : 'disabled'}>Finish class</button></div>
+      ${ready ? '' : '<p class="small muted">Tap a game and time a round. Then you can finish the class.</p>'}`
+      : `<div class="empty"><p>Which games are you playing today?</p><a class="btn primary" href="#/games">Choose games</a><div class="actions" style="margin-bottom:0">${planButtons()}${freeButton}</div></div>`}`;
   },
 
   games() {
-    return `<h1>Games</h1><p class="muted">Tap a game to read it and time rounds. Tap Add to put it on today's list.</p>
+    return `${started() ? '<a class="back" href="#/today">‹ Today\'s class</a>' : ''}<h1>Games</h1><p class="muted">Tap a game to read it and time rounds. Tap Add to put it on today's list.</p>
+      <div class="actions">${planButtons()}${state.coaching.on ? '<a class="btn" href="#/usage">Neglected and most used</a>' : ''}</div>
       <div class="filters"><input id="q" type="search" placeholder="Search" aria-label="Search games" value="${esc(filter.q)}">
       <select id="cat" aria-label="Position"><option value="">All positions</option>${cats.map(c => `<option value="${esc(c.id)}" ${filter.cat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div id="results">${results()}</div>`;
@@ -208,6 +230,7 @@ const screens = {
         ${run ? '<button class="go stop" data-do="stop">Stop and save round</button>' : `<button class="go primary" data-do="start" data-g="${esc(id)}">Start round ${mine.length + 1}</button>`}
         ${other ? `<p class="small muted" style="margin:10px 0 0">Starting this saves the ${esc(gameName(state.timer.g))} round.</p>` : ''}
       </section>
+      ${state.coaching.on ? `<div class="actions">${partnersButton(id)}</div>` : ''}
       ${mine.length ? `<h2>Rounds today · ${clock(total(mine.map(x => x.r)))}</h2>${roundList(mine, 'game')}` : ''}
       <dl class="rules">
         ${g.starting_position ? `<dt>Starting position</dt><dd>${esc(g.starting_position)}</dd>` : ''}
@@ -219,22 +242,27 @@ const screens = {
 
   history() {
     const since = filter.range ? localDate(Date.now() - 29 * 864e5) : '';
-    const all = [...state.classes].sort((a, b) => b.date.localeCompare(a.date));
+    const split = state.coaching.on || taught().length;
+    if (!split) filter.side = 'taken';
+    const teaching = filter.side === 'taught', all = sideClasses().sort((a, b) => b.date.localeCompare(a.date));
     const coaches = coachList(all);
     if (!coaches.some(n => coachKey(n) === filter.coach)) filter.coach = '';
-    const list = all.filter(c => c.date >= since && byCoach(c)), s = stats(list, games), top = s.cats[0]?.s || 1;
-    if (!all.length) return `<h1>History</h1><div class="empty"><p>Finished and shared classes show up here, with your training days and time per game.</p>
+    const list = all.filter(c => c.date >= since && byCoach(c)), s = stats(list, games);
+    if (!state.classes.length) return `<h1>History</h1><div class="empty"><p>Finished and shared classes show up here, with your training days and time per game.</p>
       <button class="primary" data-do="add">Add a shared class</button></div>${backup()}`;
-    const fresh = newMilestones(), run = streak(all);
-    return `<h1>History</h1>${reminder()}
+    const fresh = teaching ? [] : newMilestones(), run = streak(all);
+    const tabs = split ? `<div class="seg" role="group" aria-label="Classes taken or taught" style="margin-top:12px">${[['taken', 'Taken', taken()], ['taught', 'Taught', taught()]].map(([v, t, l]) => `<button data-do="side" data-v="${v}" aria-pressed="${filter.side === v}">${t} (${l.length})</button>`).join('')}</div>` : '';
+    if (!all.length) return `<h1>History</h1>${reminder()}${tabs}<p class="empty">${teaching ? 'No classes taught yet. When you set up a class, choose Teaching only or Both.' : 'No classes taken yet. Classes you only taught are under Taught.'}</p><div class="actions"><button data-do="add">Add a shared class</button></div>${backup()}`;
+    return `<h1>History</h1>${reminder()}${tabs}
       ${fresh.length ? `<div class="note">${fresh.map(p => `<div class="cheer"><b>${p.exact ? 'You just hit' : "You've passed"} ${p.mark} ${units(p.mark, p.unit)}${AFTER[p.lead]}!</b><button class="primary" data-do="celebrate" data-lead="${p.lead}">Share</button></div>`).join('')}<button data-do="cheered">Dismiss</button></div>` : ''}
       <div class="seg" role="group" aria-label="Time range" style="margin-top:12px"><button data-do="range" data-v="" aria-pressed="${!filter.range}">All time</button><button data-do="range" data-v="30" aria-pressed="${!!filter.range}">Last 30 days</button></div>
       ${coaches.length ? `<select id="coach" aria-label="Coach"><option value="">All coaches</option>${coaches.map(n => `<option value="${esc(coachKey(n))}" ${coachKey(n) === filter.coach ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}
-      <div class="tiles"><div><b>${s.days}</b><span class="small muted">${s.days === 1 ? 'day' : 'days'} trained</span></div><div><b>${human(s.seconds)}</b><span class="small muted">game time</span></div><div><b>${s.rounds}</b><span class="small muted">${s.rounds === 1 ? 'round' : 'rounds'}</span></div></div>
-      <div class="actions"><button data-do="add">Add a shared class</button><a class="btn" href="#/progress">Share progress</a></div>
-      <h2>Training days</h2><p class="small muted">${run.now ? `<b>${plural(run.now, 'week')} in a row</b> · ` : ''}Longest streak: ${plural(run.best, 'week')}</p>${calendar()}
-      <h2>What you've played</h2>${playedChart(s)}
-      ${list.length ? '<h2>Classes</h2>' : ''}<ul class="list" ${list.length ? '' : 'hidden'}>${list.map(c => `<li><a class="row" href="#/class/${c.id}"><span class="grow"><b>${esc(title(c))}</b>${c.coach ? `<span class="small">${esc(coached(c))}</span>` : ''}<span class="small muted">${niceDate(c.date)}${c.imported ? ' · shared with you' : ''}</span></span><span class="num">${human(total(c.rounds))}</span></a></li>`).join('')}</ul>
+      ${all.some(c => c.gi) || filter.gi ? `<select id="gi" aria-label="Gi or nogi" style="margin-top:8px"><option value="">Gi and nogi</option>${Object.entries(GI).map(([v, t]) => `<option value="${v}" ${filter.gi === v ? 'selected' : ''}>${t} only</option>`).join('')}</select>` : ''}
+      <div class="tiles"><div><b>${s.days}</b><span class="small muted">${s.days === 1 ? 'day' : 'days'} ${teaching ? 'taught' : 'trained'}</span></div><div><b>${human(s.seconds)}</b><span class="small muted">game time</span></div><div><b>${s.rounds}</b><span class="small muted">${s.rounds === 1 ? 'round' : 'rounds'}</span></div></div>
+      <div class="actions"><button data-do="add">Add a shared class</button>${teaching ? '<a class="btn" href="#/progress/coaching">Share coaching</a>' : '<a class="btn" href="#/progress">Share progress</a>'}</div>
+      <h2>${teaching ? 'Teaching days' : 'Training days'}</h2>${teaching ? '' : `<p class="small muted">${run.now ? `<b>${plural(run.now, 'week')} in a row</b> · ` : ''}Longest streak: ${plural(run.best, 'week')}</p>`}${calendar()}
+      <h2>What you've ${teaching ? 'taught' : 'played'}</h2>${playedChart(s)}
+      ${list.length ? '<h2>Classes</h2>' : ''}<ul class="list" ${list.length ? '' : 'hidden'}>${list.map(c => `<li><a class="row" href="#/class/${c.id}"><span class="grow"><b>${esc(title(c))}</b>${c.coach ? `<span class="small">${esc(coached(c))}</span>` : ''}<span class="small muted">${when(c)}${c.imported ? ' · shared with you' : ''}${c.role === 'both' ? ' · taught and trained' : ''}</span>${c.note ? `<span class="small peek">${esc(c.note)}</span>` : ''}</span><span class="num">${human(total(c.rounds))}</span></a></li>`).join('')}</ul>
       ${backup()}`;
   },
 
@@ -242,11 +270,14 @@ const screens = {
     const c = state.classes.find(x => x.id === id);
     if (!c) return `<a class="back" href="#/history">‹ History</a><h1>Class not found</h1>`;
     const canReopen = !c.imported && c.date === localDate() && !state.active?.rounds.length && !state.timer;
-    return `<a class="back" href="#/history">‹ History</a><h1>${esc(title(c))}</h1>${c.coach ? `<p class="coach">${esc(coached(c))}</p>` : ''}<p class="muted">${niceDate(c.date)} · ${human(total(c.rounds))} in ${plural(c.rounds.length, 'round')}</p>
-      <div class="actions"><a class="btn primary" href="#/share/${c.id}">Share</a>${c.imported ? '' : '<button data-do="edit-class">Edit name, coach or date</button>'}${canReopen ? '<button data-do="reopen">Keep training</button>' : ''}</div>
+    return `<a class="back" href="#/history">‹ History</a><h1>${esc(title(c))}</h1>${c.coach ? `<p class="coach">${esc(coached(c))}</p>` : ''}<p class="muted">${when(c)} · ${human(total(c.rounds))} in ${plural(c.rounds.length, 'round')}</p>
+      <div class="actions"><a class="btn primary" href="#/share/${c.id}">Share</a><button data-do="template" data-id="${c.id}">Use for today</button>${c.imported ? '' : '<button data-do="edit-class">Edit details</button>'}${canReopen ? '<button data-do="reopen">Keep training</button>' : ''}</div>
       <p class="small muted">${c.imported ? `Sat one out? Tap a round to remove it from your history.${c.full ? ` You've removed ${plural(c.full.length - c.rounds.length, 'round')}.` : ''}` : 'You ran this class, so you can correct it. If you already shared it, share it again afterwards.'}</p>
       ${state.coaching.on ? `<div class="actions">${hereButton(c.id)}</div>` : ''}
+      ${state.coaching.on || c.role ? roleField(c) : ''}
       ${roundList(c.rounds.map((r, i) => ({ r, i })), c.imported ? 'shared' : 'class')}
+      <label>My notes<textarea id="note" rows="5" maxlength="${NOTE_MAX}" placeholder="What worked? What did you find out?">${esc(c.note)}</textarea></label>
+      <p class="small muted">Only you can see these. They save as you type and aren't shared with the class.</p>
       <div class="actions"><button class="danger" data-do="delete-class">${c.imported ? 'Remove me from this class' : 'Delete class'}</button></div>`;
   },
 
@@ -262,16 +293,85 @@ const screens = {
       <div class="actions"><button class="primary" data-do="share-image" id="share-image" disabled>Share image</button><button data-do="share-link">Share link</button><button data-do="copy">Copy code</button></div>`;
   },
 
-  progress() {
-    const back = '<a class="back" href="#/history">‹ History</a><h1>Share your progress</h1>';
-    if (!state.classes.length) return `${back}<p class="empty">Finish or add a class first, and your totals will show up here.</p>`;
+  progress(kind) {
+    const coach = kind === 'coaching', mine = coach ? taught() : taken();
+    const back = `<a class="back" href="#/history">‹ History</a><h1>Share your ${coach ? 'coaching' : 'progress'}</h1>`;
+    if (!mine.length) return `${back}<p class="empty">${coach ? 'Teach a class first. When you set it up, choose Teaching only or Both.' : 'Finish or add a class you trained in first, and your totals will show up here.'}</p>`;
     const seg = (key, opts, label) => `<div class="seg" role="group" aria-label="${label}">${Object.entries(opts).map(([v, t]) => `<button data-do="progress-set" data-key="${key}" data-v="${v}" aria-pressed="${filter[key] === v}">${t}</button>`).join('')}</div>`;
-    const any = progress(state.classes, games, filter.period, filter.lead).classes;
+    const names = state.coaching.on && coachData();
+    if (coach && !names && filter.coachTop === 'students') filter.coachTop = 'games';
+    const p = coach ? coaching() : progress(mine, games, filter.period, filter.lead), any = p.classes, weeks = !coach && filter.lead === 'weeks';
+    const opts = o => Object.fromEntries(Object.entries(o).filter(([k]) => names || k !== 'students'));
     if (any) setTimeout(drawProgress);
-    return `${back}<p class="muted">Pick what to show off, then send the picture to your teammates.</p>
-      <h2>Big number</h2>${seg('lead', LEADS, 'Big number')}${filter.lead === 'weeks' ? '' : `<h2>Time period</h2>${seg('period', PERIODS, 'Time period')}`}<h2>List underneath</h2>${seg('top', TOPS, 'List underneath')}
+    return `${back}<p class="muted">Pick what to show off, then send the picture to your teammates.${coach ? ' It covers classes you taught. Time coached is the total of their timed rounds.' : ''}</p>
+      <h2>Big number</h2>${coach ? seg('coachLead', COACH_LEADS, 'Big number') : seg('lead', LEADS, 'Big number')}${weeks ? '' : `<h2>Time period</h2>${seg('period', PERIODS, 'Time period')}`}<h2>List underneath</h2>${coach ? seg('coachTop', opts(COACH_TOPS), 'List underneath') : seg('top', TOPS, 'List underneath')}
+      ${coach && any && filter.coachTop === 'students' ? nameChoices(p.ranked) : ''}
       ${state.locked ? `<p style="margin-top:14px">Name on the picture: <b>${esc(state.me)}</b></p>` : `<label>Your name (optional)<input id="me" maxlength="40" value="${esc(state.me)}" placeholder="Shown on the picture" autocomplete="off" autocapitalize="words"></label>`}
       ${any ? '<img class="card" id="card" alt="Your progress"><div class="actions"><button class="primary" data-do="share-image" id="share-image" disabled>Share image</button></div>' : `<p class="empty">No classes ${PERIODS[filter.period].toLowerCase()} yet.</p>`}`;
+  },
+
+  suggest(step) {
+    const n = Object.values(plan.want).reduce((a, b) => a + b, 0);
+    const how = `<div class="seg" role="group" aria-label="Choose by"><button data-do="plan-fresh" data-v="" aria-pressed="${!plan.fresh}">Surprise me</button><button data-do="plan-fresh" data-v="1" aria-pressed="${plan.fresh}">Not played lately</button></div>`;
+    if (step === 'class' && plan.picks.length) {
+      const use = gameUse(classRecords());
+      return `<a class="back" href="#/suggest">‹ Positions</a><h1>Your suggested class</h1><p class="muted">Swap any game you don't want for another from the same position.</p>${how}
+        <ul class="list">${plan.picks.map(({ g }, i) => `<li><a class="row" href="#/game/${esc(g)}"><span class="grow"><b>${esc(games.get(g).name)}</b><span class="small muted">${esc(catName(games.get(g).category_id))} · ${usedText(use.get(g))}</span></span></a>${nextFor(i) ? `<button class="side" data-do="swap" data-i="${i}" aria-label="Swap ${esc(games.get(g).name)}">Swap</button>` : ''}</li>`).join('')}</ul>
+        <div class="actions"><button data-do="replan">Pick again</button><button class="primary" data-do="use-plan">Add to today</button></div>`;
+    }
+    const row = (id, name) => {
+      const left = suggestPool(id).length, v = plan.want[id] || 0;
+      return `<li><span class="row"><span class="grow"><b>${esc(name)}</b><span class="small muted">${left ? `${plural(left, 'game')} to choose from` : "All on today's list"}</span></span>
+        <span class="step"><button data-do="want" data-id="${esc(id)}" data-n="-1" ${v ? '' : 'disabled'} aria-label="Fewer ${esc(name)} games">−</button><b class="num" aria-label="${v} chosen">${v}</b><button data-do="want" data-id="${esc(id)}" data-n="1" ${v < Math.min(left, 10) ? '' : 'disabled'} aria-label="More ${esc(name)} games">+</button></span></span></li>`;
+    };
+    return `<a class="back" href="#/today">‹ Today</a><h1>Suggest a class</h1><p class="muted">Set how many games you want from each position. Use as many positions as you like.</p>${how}
+      <ul class="list">${cats.map(c => row(c.id, c.name)).join('')}${row('any', 'Any position')}</ul>
+      <div class="actions makeclass"><button class="primary" data-do="make-class" ${n ? '' : 'disabled'}>${n ? `Make a class with ${plural(n, 'game')}` : 'Choose at least one game'}</button></div>`;
+  },
+
+  repeat() {
+    const all = [...state.classes].sort((a, b) => b.date.localeCompare(a.date)), list = filter.day ? all.filter(c => c.date === filter.day) : all;
+    return `<a class="back" href="#/today">‹ Today</a><h1>Use a past class</h1><p class="muted">Its games go on today's list. The old class isn't changed.</p>
+      ${all.length ? `<label>Find a day<input type="date" id="day" value="${esc(filter.day)}" max="${localDate()}"></label>${filter.day ? '<div class="actions"><button data-do="any-day">Show every day</button></div>' : ''}` : ''}
+      ${list.length ? `<ul class="list">${list.map(c => `<li><button class="row" data-do="template" data-id="${c.id}"><span class="grow"><b>${when(c)}</b><span class="small">${esc([c.name, coached(c)].filter(Boolean).join(' · '))}</span><span class="small muted">${esc(gamesIn(c).map(gameName).join(', '))}</span></span></button></li>`).join('')}</ul>`
+      : `<p class="empty">${filter.day ? `No class on ${niceDate(filter.day)}.` : 'Finished and shared classes show up here to reuse.'}</p>`}`;
+  },
+
+  usage() {
+    if (!state.coaching.on) return `<a class="back" href="#/games">‹ Games</a><h1>Game use</h1><p class="empty">Turn on coach mode in <a href="#/help">Help</a> to use this.</p>`;
+    const most = filter.use === 'most', from = most && filter.useFrom ? localDate(Date.now() - (filter.useFrom - 1) * 864e5) : '';
+    const records = classRecords(), use = gameUse(records, from), get = id => use.get(id) || { n: 0, last: '' };
+    let list = [...games.values()].filter(g => g !== FREE && !g.archived && (!filter.useCat || g.category_id === filter.useCat)).map(g => ({ g, ...get(g.id) }));
+    const never = list.filter(x => !x.last).length;
+    list = most ? list.filter(x => x.n).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)) : list.sort((a, b) => a.last.localeCompare(b.last) || a.n - b.n);
+    const shown = filter.useAll ? list : list.slice(0, 15), top = list[0]?.n || 1, today = new Set(state.active?.games), seg = (key, opts, label) => `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-do="use-set" data-key="${key}" data-v="${v}" aria-pressed="${filter[key] === v}">${t}</button>`).join('')}</div>`;
+    return `<a class="back" href="#/games">‹ Games</a><h1>Game use</h1><p class="muted">From ${plural(new Set(records.filter(r => r.games.length).map(r => r.id)).size, 'class')} on this phone, including ones other coaches shared with you.</p>
+      ${seg('use', [['neglected', 'Neglected'], ['most', 'Most used']], 'Show')}
+      ${most ? seg('useFrom', [['30', 'Last 30 days'], ['90', 'Last 90 days'], ['', 'All time']], 'Time range') : ''}
+      <select id="use-cat" aria-label="Position"><option value="">All positions</option>${cats.map(c => `<option value="${esc(c.id)}" ${filter.useCat === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+      <p class="small muted" style="margin-top:12px">${most ? 'How many classes each game was used in, and when it was last used.' : `${plural(never, 'game')} never used. The rest are listed longest ago first.`}</p>
+      ${!list.length ? '<p class="empty">No games used in this time.</p>' : most
+        ? `<div class="bars">${shown.map(x => `<a class="gamebar" href="#/game/${esc(x.g.id)}"><span class="lab"><span>${esc(gameName(x.g.id))} <span class="small muted">${ago(x.last)}</span></span><span class="num">${plural(x.n, 'class')}</span></span><div class="bar"><i style="width:${x.n / top * 100}%"></i></div></a>`).join('')}</div>`
+        : `<ul class="list">${shown.map(x => `<li><a class="row" href="#/game/${esc(x.g.id)}"><span class="grow"><b>${esc(x.g.name)}</b><span class="small muted">${esc(catName(x.g.category_id))} · ${usedText(x)}</span></span></a>${played(x.g.id) ? '<button class="side on" disabled>Played</button>' : `<button class="side ${today.has(x.g.id) ? 'on' : ''}" data-do="pick" data-g="${esc(x.g.id)}" aria-pressed="${today.has(x.g.id)}" aria-label="${esc(x.g.name)} on today's list">${today.has(x.g.id) ? 'Added' : 'Add'}</button>`}</li>`).join('')}</ul>`}
+      ${list.length > 15 ? `<button data-do="use-all" style="width:100%;margin-top:12px">${filter.useAll ? 'Show fewer' : `Show all ${list.length} games`}</button>` : ''}`;
+  },
+
+  partners(from) {
+    const back = games.has(from) ? `<a class="back" href="#/game/${esc(from)}">‹ ${esc(games.get(from).name)}</a>` : '<a class="back" href="#/today">‹ Today</a>';
+    if (!state.coaching.on) return `${back}<h1>Partners</h1><p class="empty">Turn on coach mode in <a href="#/help">Help</a> to use this.</p>`;
+    const here = hereNow(), p = partners(), going = here.filter(s => !p.away.includes(s.id)), now = p.now, name = id => esc(state.coaching.students.find(s => s.id === id)?.name || 'Someone');
+    if (here.length < 2) return `${back}<h1>Partners</h1><div class="empty"><p>Tick at least two students in Who's here? first, then pair them up.</p><a class="btn primary" href="#/here/${state.active?.id || 'new'}">Who's here?</a></div>`;
+    const seated = now ? [...now.groups.flat(), now.out].filter(Boolean) : [], changed = now && (seated.length !== going.length || going.some(s => !seated.includes(s.id)));
+    const done = now && !changed && going.length > 2 && going.every((a, i) => going.slice(i + 1).every(b => haveMet(now, a.id, b.id)));
+    return `${back}<h1>Partners</h1><p class="muted">${now ? `Rotation ${now.round} · ` : ''}${plural(going.length, 'student')} pairing up</p>
+      ${now ? `<ol class="pairs">${now.groups.map(g => `<li>${g.map(id => `<span>${name(id)}</span>`).join('')}</li>`).join('')}</ol>${now.out ? `<p class="note"><b>${name(now.out)}</b> sits out this rotation.</p>` : ''}` : ''}
+      ${changed ? '<p class="note">Who\'s pairing up has changed. Tap Rotate to include the change.</p>' : done ? '<p class="note">Everyone has now worked with everyone. Rotating again starts repeating partners.</p>' : ''}
+      <div class="actions makeclass"><button class="primary" data-do="rotate" ${going.length < 2 ? 'disabled' : ''}>${now ? 'Rotate' : 'Pair everyone up'}</button></div>
+      ${now ? `<div class="actions">${p.prev ? '<button data-do="unrotate">Undo last rotate</button>' : ''}<button data-do="reset-partners">Start over</button></div>` : ''}
+      ${going.length % 2 ? `<h2>Odd number</h2><div class="seg" role="group" aria-label="With an odd number"><button data-do="spare" data-v="" aria-pressed="${!p.sit}">Make a group of three</button><button data-do="spare" data-v="1" aria-pressed="${!!p.sit}">One sits out</button></div><p class="small muted">Everyone takes a turn at being the extra person.</p>` : ''}
+      <h2>Who's pairing up</h2><p class="small muted">Untick anyone resting or who left early. They still count as here today.</p>
+      <div class="present">${here.map(s => `<label class="check"><input type="checkbox" data-pairing="${s.id}" ${p.away.includes(s.id) ? '' : 'checked'}><span>${esc(s.name)}</span></label>`).join('')}</div>
+      <div class="actions"><a class="btn" href="#/here/${state.active.id}">Someone else arrived?</a></div>`;
   },
 
   // Ticking who came. `id` is a class; "new" means today's class, which may not exist yet.
@@ -316,15 +416,19 @@ const screens = {
 
   help() {
     return `<div class="help"><h1>How to use this</h1>
-      <h2>Run a class</h2><ol><li>In <b>Games</b>, tap <b>Add</b> on the games you want today.</li><li>Open a game from <b>Today</b> and tap <b>Start round</b>.</li>
-      <li>Tap <b>Stop and save round</b> when you finish. Every round keeps its own time, so they can all be different.</li><li>On <b>Today</b>, enter who is coaching. Everyone you share the class with will see it.</li><li>When class is over, tap <b>Finish and share</b>.</li></ol>
+      <h2>Run a class</h2><ol><li><b>Set up:</b> on <b>Today</b>, enter the class name and coach and tap <b>Gi</b> or <b>Nogi</b>. Everyone you share the class with will see these. Then tap <b>Next: games</b>.</li>
+      <li><b>Pick games:</b> choose them yourself, get a suggested class, or reuse a past one.</li><li><b>Play:</b> tap a game, then <b>Start round</b>. Tap <b>Stop and save round</b> when you finish. Every round keeps its own time, so they can all be different.</li>
+      <li><b>Just rolling?</b> Tap <b>Free Roll</b> on the games screen and time it the same way. It counts in your game time and is shared with the class.</li><li><b>Finish:</b> go back to <b>Today</b> and tap <b>Finish class</b>. Then you can share it.</li></ol>
+      <p>Need to fix the name or coach during class? Tap <b>Details</b> on Today.</p>
       <p>For a fixed length, pick 2:00, 3:00, 5:00 or <b>Custom</b> before you start. The timer counts down, beeps and saves the round by itself. Made a mistake? Tap a saved round to change or delete it.</p>
       <p class="note">Keep the app on screen if you need the beep, with your volume up and silent mode off. If the phone locks you may miss the sound, but the time is still right.</p>
+      <h2>Plan faster</h2><ul><li><b>Suggest a class:</b> set how many games you want from each position, such as 1 Standing, 2 Half Guard and 1 Submissions, and it makes the class. Swap any game you don't want, then add them. <b>Not played lately</b> picks the ones you've left longest.</li><li><b>Use a past class:</b> pick a day and its games go on today's list. You can also open any class in History and tap <b>Use for today</b>.</li></ul>
       <h2>Add a class someone shared</h2><ol><li>Open this app and tap <b>Add a shared class</b> in <b>Today</b> or <b>History</b>.</li><li>Scan the QR code, choose a screenshot of it, or paste the code or link.</li><li>Untick any rounds you sat out, then tap <b>Add to my history</b>.</li></ol>
       <p>Adding the same class twice won't count it twice. Only one person needs to run the timer.</p>
+      <h2>Keep notes</h2><p>When you add a shared class, you can write down what worked or what you found out. To add or change notes later, open the class in <b>History</b>. Notes are private: they aren't in class codes, links or pictures. They are in your backup.</p>
       <h2>Look back at your classes</h2><p><b>History</b> lists every class with its coach. Tap one to see the games and rounds. The <b>What you've played</b> chart compares time on each game or position. Choose a coach at the top to see only their classes, training days and game time.</p>
       <p><b>Classes shared with you</b> can't be edited. Open one to remove a round you sat out, or tap <b>Remove me from this class</b>. If you pass it on, teammates get the coach's full class.</p>
-      <p><b>Classes you ran</b> can be corrected. Open one and tap a round or <b>Edit name, coach or date</b>, then share it again so classmates can replace their copy.</p>
+      <p><b>Classes you ran</b> can be corrected. Open one and tap a round or <b>Edit details</b>, then share it again so classmates can replace their copy.</p>
       <h2>Share your progress</h2><p>In <b>History</b>, tap <b>Share progress</b> for a picture of your totals. Pick the big number (classes, days, game time or weeks in a row), the time period, and whether to list your top games, top positions or neither.</p>
       <p>History tells you when you reach a milestone in any of those. Weeks run Sunday to Saturday, and one class keeps your streak going.</p>
       <h2>Put it on your phone</h2>
@@ -336,8 +440,9 @@ const screens = {
       <p class="note"><b>On iPhone, choose one place and stick with it.</b> The home screen app and Safari keep separate histories. Links and the iPhone camera open Safari, so if you use the home screen app, add classes with <b>Add a shared class</b> inside it.</p>
       <h2>For coaches</h2><p>Coach mode lets you track which students come to class. It's only for whoever takes attendance.</p>
       <div class="actions"><button data-do="coach-mode" aria-pressed="${state.coaching.on}">${state.coaching.on ? 'Turn off coach mode' : 'Turn on coach mode'}</button></div>
-      ${state.coaching.on ? `<ol><li>In <b>Students</b>, add everyone's name once.</li><li>On <b>Today</b>, tap <b>Who's here?</b> and tick who came. You can type a new name there too.</li><li>Forgot? Open the class in <b>History</b> and tap <b>Who's here?</b></li><li>In <b>Students</b>, <b>Away longest</b> puts whoever has been missing at the top. Tap a student for their classes and games.</li></ol>
-      <p>Student names stay on this phone, in your backups, and in attendance files you send to another coach. They are never in class QR codes, links or pictures.</p>` : ''}
+      ${state.coaching.on ? `<ol><li>In <b>Students</b>, add everyone's name once.</li><li>On <b>Today</b>, tap <b>Who's here?</b> and tick who came. It's on the games screen too, for anyone who shows up late. You can type a new name there.</li><li>Tap <b>Partners</b> on the games screen or under a game's timer to pair up everyone who's here, then <b>Rotate</b> for new partners. Nobody repeats a partner until they have to.</li><li><b>Only teaching, or giving a private?</b> When you set up the class, set <b>My part in this class</b> to <b>Teaching only</b>. You can still share the class, but it won't count as your training. <b>Both</b> counts it as taught and trained. Your choice is remembered for the next class, and you can change it later in History.</li><li><b>History</b> has <b>Taken</b> and <b>Taught</b> at the top.</li><li>Forgot attendance? Open the class in <b>History</b> and tap <b>Who's here?</b></li><li>In <b>Students</b>, <b>Away longest</b> puts whoever has been missing at the top. Tap a student for their classes and games.</li><li>In <b>Games</b>, tap <b>Neglected and most used</b> to see what you keep coming back to and what you've been missing.</li></ol>
+      <p>Student names stay on this phone, in your backups, and in attendance files you send to another coach. They are never in class QR codes, links or class pictures.</p>
+      <p><b>Share coaching</b>, under <b>Taught</b> in History, makes a picture of your classes taught, time coached and top students, ranked by classes attended. You can leave any student out, or pick <b>Top games</b> or <b>Neither</b> to name nobody.</p>` : ''}
       <h2>Your data</h2><p>Your history is stored only on this phone. Nobody else can see it unless you share a class. It stays there between visits, but it can be lost if you clear your browser data, delete the app, or lose the phone.</p>
       <p class="note"><b>On iPhone, use the home screen app.</b> Safari can erase a website's data after about a week of using Safari without opening the site.</p>
       <p>The app reminds you to back up after your first few classes, then about once a month. Tap <b>Save backup</b> and it shows you where to put the file. Keep it somewhere off this phone, such as iCloud Drive or Google Drive.</p>
@@ -346,6 +451,9 @@ const screens = {
   },
 };
 
+const ROLES = { '': 'Training', teach: 'Teaching only', both: 'Both' };
+const roleField = c => `<p class="small" style="margin:14px 0 6px"><b>My part in this class</b></p><div class="seg" role="group" aria-label="My part in this class">${Object.entries(ROLES).map(([v, t]) => `<button data-do="role" data-v="${v}" aria-pressed="${(c.role || '') === v}">${t}</button>`).join('')}</div>
+  <p class="small muted">${c.role === 'teach' ? "Won't count in your training time, days, streaks or milestones. Students still get the full class." : c.role === 'both' ? 'Counts as a class you taught and one you trained in.' : 'Counts as a class you trained in.'}</p>`;
 // A name box, plus one-tap buttons for coaches already in your history.
 const coachField = (id, value) => {
   const known = coachList(state.classes).slice(0, 5);
@@ -353,11 +461,57 @@ const coachField = (id, value) => {
     ${known.length ? `<div class="chips" role="group" aria-label="Recent coaches">${known.map(n => `<button data-do="use-coach" data-for="${id}" data-name="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}`;
 };
 
-const filter = { q: '', cat: '', range: '', coach: '', period: '', lead: 'classes', top: 'games', chart: 'games', allGames: false, month: localDate().slice(0, 7), sort: 'last', off: false };
+const filter = { q: '', cat: '', range: '', coach: '', gi: '', side: 'taken', coachLead: 'classes', coachTop: 'students', fullNames: '', period: '', lead: 'classes', top: 'games', chart: 'games', allGames: false, month: localDate().slice(0, 7), sort: 'last', off: false, use: 'neglected', useCat: '', useFrom: '90', useAll: false, day: '' };
+// Suggest games. want: position -> how many ('any' = any position). order: position -> games to draw from.
+// picks: the class it made, [{ g, from }], where `from` is the position that game was drawn for.
+const plan = { want: {}, fresh: false, order: {}, picks: [] };
+// ---------- Planning ----------
+const freeButton = '<button data-do="free-roll">Free Roll</button>';
+const planButtons = () => '<a class="btn" data-do="suggest" href="#/suggest">Suggest a class</a><a class="btn" href="#/repeat">Use a past class</a>';
+const gamesIn = c => [...new Set(original(c).rounds.map(r => r.g))];
+const played = g => state.timer?.g === g || !!state.active?.rounds.some(r => r.g === g);
+const usedText = u => u?.last ? `last used ${ago(u.last)}` : 'never used';
+// Every class this phone knows about. Attendance from another coach can include classes not in History.
+const classRecords = () => [...state.classes, ...(state.active ? [state.active] : [])].map(c => ({ id: c.id, date: c.date, games: gamesIn(c) })).concat(state.coaching.classes);
+const suggestPool = id => [...games.values()].filter(g => g !== FREE && !g.archived && (id === 'any' || g.category_id === id) && !state.active?.games.includes(g.id)).map(g => g.id);
+// Fills every position in turn, in the order of the game list, with "any" last. Games in `avoid` are used only if nothing else is left.
+function makeClass(avoid = []) {
+  const use = gameUse(classRecords());
+  plan.order = {}; plan.picks = [];
+  for (const id of [...cats.map(c => c.id), 'any']) {
+    if (!plan.want[id]) continue;
+    const all = suggestOrder(suggestPool(id), use, plan.fresh);
+    plan.order[id] = [...all.filter(g => !avoid.includes(g)), ...all.filter(g => avoid.includes(g))];
+    for (const g of plan.order[id].filter(g => !plan.picks.some(p => p.g === g)).slice(0, plan.want[id])) plan.picks.push({ g, from: id });
+  }
+}
+const nextFor = i => plan.order[plan.picks[i].from].find(g => !plan.picks.some(p => p.g === g));
+function addGames(ids, replace) {
+  const a = active();
+  a.games = [...new Set([...(replace ? a.games.filter(played) : a.games), ...ids])];
+  a.touched = Date.now(); save();
+}
+
 // A class in progress, in history, or known only from attendance.
 const classFor = id => state.active?.id === id ? state.active : state.classes.find(c => c.id === id) || attendance(id);
-const hereButton = id => { const n = hereCount(attendance(id)); return `<a class="btn" href="#/here/${id || 'new'}">Who's here?${n ? ` · ${n} here` : ''}</a>`; };
+const hereButton = id => { const n = hereCount(attendance(id)); return `<a class="btn" href="#/here/${id || 'new'}">Who's here?${n ? ` (${n})` : ''}</a>`; };
+const partnersButton = (from = '') => `<a class="btn" href="#/partners${from && `/${esc(from)}`}">Partners</a>`;
+const hereNow = () => { const r = attendance(state.active?.id); return r ? state.coaching.students.filter(s => isHere(r, s.id)).sort((a, b) => a.name.localeCompare(b.name)) : []; };
+// Pairs belong to one class, so a new class starts fresh.
+const partners = () => state.partners?.id === state.active?.id && state.partners ? state.partners : { id: state.active?.id, now: null, prev: null, away: [], sit: false };
+const setPartners = change => { state.partners = { ...partners(), ...change }; save(); render(); };
 const ago = d => { const n = daysAgo(d); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? `${n} days ago` : n < 70 ? `${Math.floor(n / 7)} weeks ago` : `${Math.floor(n / 30.4)} months ago`; };
+// Which students a shared picture may name. Shows enough of the ranking to fill five places.
+function nameChoices(ranked) {
+  if (!ranked.length) return '<p class="note">No attendance taken in classes you taught in this time.</p>';
+  let shown = 0, upTo = 0;
+  while (upTo < ranked.length && shown < 5) if (!ranked[upTo++].noPic) shown++;
+  // Only worth asking when someone has a last name to shorten.
+  const ask = ranked.some(s => shortName(s.name) !== s.name.trim());
+  return `${ask ? `<h2>Student names</h2><div class="seg" role="group" aria-label="Student names"><button data-do="full-names" data-v="" aria-pressed="${!filter.fullNames}">Last initial only</button><button data-do="full-names" data-v="1" aria-pressed="${!!filter.fullNames}">Full names</button></div>` : '<p class="note">None of these students has a last name yet. Add one in <a href="#/students">Students</a> and you can choose between last initial only and full names here.</p>'}
+    <p class="small muted">The first five ticked students are ranked on the picture. Students with the same number of classes share a place. Untick anyone who wouldn't want to be, and check with parents before naming kids. The app remembers who you leave out.</p>
+    <div class="present">${ranked.slice(0, Math.max(8, upTo + 3)).map(s => `<label class="check"><input type="checkbox" data-pic="${s.id}" ${s.noPic ? '' : 'checked'}><span>${esc(s.name)} <span class="small muted">${plural(s.n, 'class')}</span></span></label>`).join('')}</div>`;
+}
 const sameName = (name, except) => state.coaching.students.find(s => s.id !== except && coachKey(s.name) === coachKey(name));
 const tidy = s => s.replace(/\s+/g, ' ').trim().slice(0, 60);
 function presentList(id, typed) {
@@ -392,16 +546,16 @@ function results() {
   if (!hit.length) return '<p class="empty">No games match. Try a different word or position.</p>';
   const picked = new Set(state.active?.games), used = new Set(state.active?.rounds.map(r => r.g));
   if (state.timer) used.add(state.timer.g);
-  return cats.map(c => {
+  return [{ id: FREE.category_id, name: catName(FREE.category_id) }, ...cats].map(c => {
     const list = hit.filter(g => g.category_id === c.id);
-    return list.length ? `<h2>${esc(c.name)}</h2><ul class="list">${list.map(g => `<li><a class="row" href="#/game/${esc(g.id)}"><span class="grow"><b>${esc(g.name)}</b><span class="small muted">${esc(g.starting_position || g.objectives[0]?.description)}</span></span></a>
+    return list.length ? `<h2>${esc(c.name)}</h2><ul class="list">${list.map(g => `<li><a class="row" href="#/game/${esc(g.id)}"><span class="grow"><b>${esc(g.name)}</b><span class="small muted">${esc(g.starting_position || g.objectives[0]?.description || 'No set game')}</span></span></a>
       ${used.has(g.id) ? '<button class="side on" disabled>Played</button>' : `<button class="side ${picked.has(g.id) ? 'on' : ''}" data-do="pick" data-g="${esc(g.id)}" aria-pressed="${picked.has(g.id)}" aria-label="${esc(g.name)} on today's list">${picked.has(g.id) ? 'Added' : 'Add'}</button>`}</li>`).join('')}</ul>` : '';
   }).join('');
 }
 
 // Bars are time played. Follows the range and coach chosen at the top of History.
 function playedChart(s) {
-  if (!s.played.length) return '<p class="muted">No classes match. Try All time or All coaches.</p>';
+  if (!s.played.length) return '<p class="muted">No classes match. Try changing the choices at the top.</p>';
   const tabs = `<div class="seg" role="group" aria-label="Chart by">${[['games', 'Games'], ['positions', 'Positions']].map(([v, t]) => `<button data-do="chart" data-v="${v}" aria-pressed="${filter.chart === v}">${t}</button>`).join('')}</div>`;
   const bar = (n, top) => `<div class="bar"><i style="width:${n / top * 100}%"></i></div>`;
   if (filter.chart === 'positions') return `${tabs}<p class="small muted">Time in each position. Tap one to see its games.</p><div class="bars">${s.cats.map(c => `<details><summary><span class="lab"><span>${esc(catName(c.id))}</span><span class="num">${human(c.s)}</span></span>${bar(c.s, s.cats[0].s)}</summary>
@@ -411,10 +565,11 @@ function playedChart(s) {
     ${s.played.length > 10 ? `<button data-do="all-games" style="width:100%;margin-top:12px">${filter.allGames ? 'Show top 10' : `Show all ${s.played.length} games`}</button>` : ''}`;
 }
 
-const byCoach = c => !filter.coach || coachKey(c.coach) === filter.coach;
+const sideClasses = () => filter.side === 'taught' ? taught() : taken();
+const byCoach = c => (!filter.coach || coachKey(c.coach) === filter.coach) && (!filter.gi || c.gi === filter.gi);
 function calendar() {
   const [y, m] = filter.month.split('-').map(Number), first = new Date(y, m - 1, 1, 12), count = new Date(y, m, 0).getDate();
-  const on = new Map(state.classes.filter(byCoach).map(c => [c.date, c.id]));
+  const on = new Map(sideClasses().filter(byCoach).map(c => [c.date, c.id]));
   const wd = [...Array(7)].map((_, i) => `<span class="wd">${new Date(2023, 0, 1 + i, 12).toLocaleDateString(undefined, { weekday: 'short' })}</span>`).join('');
   const days = [...Array(count)].map((_, i) => {
     const d = `${filter.month}-${String(i + 1).padStart(2, '0')}`, now = d === localDate() ? ' now' : '';
@@ -429,7 +584,7 @@ function render() {
   const [name, arg] = route(), key = Object.hasOwn(screens, name) ? name : 'today';
   view.innerHTML = screens[key](arg);
   $('#tab-students').hidden = !state.coaching.on;
-  const tab = { game: state.active?.games.includes(arg) ? 'today' : 'games', class: 'history', share: 'history', progress: 'history', student: 'students', here: state.active?.id === arg || arg === 'new' ? 'today' : 'history' }[key] || key;
+  const tab = { game: state.active?.games.includes(arg) ? 'today' : 'games', class: 'history', share: 'history', progress: 'history', student: 'students', setup: 'today', run: 'today', partners: 'today', suggest: 'today', repeat: 'today', usage: 'games', here: state.active?.id === arg || arg === 'new' ? 'today' : 'history' }[key] || key;
   document.querySelectorAll('#tabs a').forEach(a => a.hash === `#/${tab}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   tick();
 }
@@ -458,7 +613,7 @@ function drawShare(c) {
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#17211c'; font(700, 62); x.fillText(fit(title(c), W - pad * 2), pad, 110);
   if (c.coach) { font(600, 40); x.fillText(fit(coached(c), W - pad * 2), pad, 172); }
-  x.fillStyle = '#56655c'; font(400, 38); x.fillText(`${niceDate(c.date)}  ·  ${human(total(c.rounds))}  ·  ${plural(c.rounds.length, 'round')}`, pad, 172 + dy);
+  x.fillStyle = '#56655c'; font(400, 38); x.fillText(`${niceDate(c.date)}${GI[c.gi] ? `  ·  ${GI[c.gi]}` : ''}  ·  ${human(total(c.rounds))}  ·  ${plural(c.rounds.length, 'round')}`, pad, 172 + dy);
   x.fillStyle = '#000';
   const qx = Math.round((W - size) / 2);
   for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) x.fillRect(qx + k * cell, qy + r * cell, cell, cell);
@@ -486,7 +641,7 @@ const TOPS = { games: 'Top games', positions: 'Top positions', none: 'Neither' }
 const AFTER = { classes: '', days: ' trained', time: ' of game time', weeks: ' in a row' };
 // Milestones reached but not yet shared or dismissed. A new streak can earn its milestones again.
 function newMilestones() {
-  return Object.keys(LEADS).map(lead => ({ lead, ...progress(state.classes, games, '', lead) }))
+  return Object.keys(LEADS).map(lead => ({ lead, ...progress(taken(), games, '', lead) }))
     .filter(p => p.mark > (p.lead === 'weeks' && state.cheered.start !== p.start ? 0 : state.cheered[p.lead] || 0));
 }
 function cheer(list) {
@@ -494,42 +649,73 @@ function cheer(list) {
   save();
 }
 const units = (n, u) => n === 1 ? u : u + (u === 'class' ? 'es' : 's');
-function drawProgress() {
+const periodName = () => filter.period === 'year' ? String(new Date().getFullYear()) : filter.period === 'month' ? new Date().toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'All time';
+const badge = (p, after) => p.mark ? `${p.exact ? 'Just hit' : 'Passed'} ${p.mark.toLocaleString()} ${units(p.mark, p.unit)}${after}` : '';
+// Draws a progress picture. facts: up to three [value, label]. rows: [label, size of bar, text].
+function paint({ name, sub, n, line, badge, facts, heading, rows, alt, file }) {
   const img = $('#card');
-  cardFile = null;
-  if (!img) return;
-  const p = progress(state.classes, games, filter.period, filter.lead), now = new Date();
-  const W = 1080, pad = 84, top = filter.top === 'none' ? [] : filter.top === 'games' ? p.played.slice(0, 5).map(g => [gameName(g.g), g.s]) : p.cats.slice(0, 5).map(c => [catName(c.id), c.s]);
-  const H = top.length ? 1080 + top.length * 88 : 980, cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = cv.getContext('2d');
+  const W = 1080, pad = 84, H = rows.length ? 1080 + rows.length * 88 : 980, cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = cv.getContext('2d');
   const font = (w, s) => { x.font = `${w} ${s}px system-ui, -apple-system, Roboto, sans-serif`; };
   const fit = (t, max) => { if (x.measureText(t).width <= max) return t; while (t && x.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
   const put = (t, px, py, color, w, s, align = 'left', max = W - pad * 2) => { x.fillStyle = color; font(w, s); x.textAlign = align; x.fillText(fit(t, max), px, py); };
-  const ink = '#fff', soft = '#c4dccf';
+  const ink = '#fff', soft = '#c4dccf', big = n.toLocaleString();
   x.fillStyle = '#174f37'; x.fillRect(0, 0, W, H);
-  put(state.me || 'My jiu jitsu progress', pad, 130, ink, 700, 56);
-  put(filter.lead === 'weeks' ? (p.past ? 'Longest streak' : 'Current streak') : filter.period === 'year' ? String(now.getFullYear()) : filter.period === 'month' ? now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : 'All time', pad, 188, soft, 400, 38);
-  const big = p.n.toLocaleString();
+  put(name, pad, 130, ink, 700, 56);
+  put(sub, pad, 188, soft, 400, 38);
   put(big, pad - 12, 520, ink, 800, big.length > 4 ? 270 : 360);
-  put(`${units(p.n, p.unit)} ${filter.lead === 'weeks' ? 'in a row' : filter.lead === 'time' ? 'of game time' : 'of ecological jiu jitsu'}`, pad, 600, ink, 600, 52);
-  if (p.mark) {
-    const t = `${p.exact ? 'Just hit' : 'Passed'} ${p.mark.toLocaleString()} ${units(p.mark, p.unit)}${filter.lead === 'weeks' ? ' in a row' : ''}`;
+  put(line, pad, 600, ink, 600, 52);
+  if (badge) {
     font(700, 40);
-    const w = x.measureText(t).width + 56;
+    const w = x.measureText(badge).width + 56;
     x.fillStyle = '#fff'; x.fillRect(pad, 644, w, 76);
-    put(t, pad + 28, 696, '#174f37', 700, 40);
+    put(badge, pad + 28, 696, '#174f37', 700, 40);
   }
-  const facts = [['classes', p.classes.toLocaleString(), units(p.classes, 'class')], ['days', p.days.toLocaleString(), `${units(p.days, 'day')} trained`], ['time', human(p.seconds), 'game time'], ['', p.rounds.toLocaleString(), units(p.rounds, 'round')]].filter(f => f[0] !== filter.lead).slice(0, 3);
   const col = (W - pad * 2) / 3;
-  facts.forEach(([, v, l], i) => { put(v, pad + i * col, 848, ink, 700, 56, 'left', col - 20); put(l, pad + i * col, 898, soft, 400, 34, 'left', col - 20); });
-  if (top.length) put(filter.top === 'games' ? 'Most played games' : 'Most played positions', pad, 1010, soft, 400, 34);
-  top.forEach(([label, secs], i) => {
+  facts.forEach(([v, l], i) => { put(v, pad + i * col, 848, ink, 700, 56, 'left', col - 20); put(l, pad + i * col, 898, soft, 400, 34, 'left', col - 20); });
+  if (rows.length) put(heading, pad, 1010, soft, 400, 34);
+  rows.forEach(([label, size, text], i) => {
     const y = 1068 + i * 88;
     put(label, pad, y, ink, 600, 40, 'left', W - pad * 2 - 220);
-    put(human(secs), W - pad, y, ink, 400, 40, 'right');
-    x.fillStyle = '#7fd0a6'; x.fillRect(pad, y + 18, Math.max(6, (W - pad * 2) * secs / top[0][1]), 12);
+    put(text, W - pad, y, ink, 400, 40, 'right');
+    x.fillStyle = '#7fd0a6'; x.fillRect(pad, y + 18, Math.max(6, (W - pad * 2) * size / rows[0][1]), 12);
   });
-  img.alt = `${state.me ? state.me + ': ' : ''}${big} ${units(p.n, p.unit)}${AFTER[filter.lead]}${filter.lead === 'weeks' ? '' : `, ${PERIODS[filter.period].toLowerCase()}`}`;
-  readyToShare(cv, img, `jiu-jitsu-progress-${localDate()}.png`);
+  img.alt = `${state.me ? state.me + ': ' : ''}${big} ${alt}`;
+  readyToShare(cv, img, file);
+}
+const topRows = (p, top) => top === 'games' ? p.played.slice(0, 5).map(g => [gameName(g.g), g.s, human(g.s)]) : top === 'positions' ? p.cats.slice(0, 5).map(c => [catName(c.id), c.s, human(c.s)]) : [];
+const pickFacts = (all, lead) => all.filter(f => f[0] !== lead).slice(0, 3).map(f => f.slice(1));
+function drawProgress() {
+  cardFile = null;
+  if (!$('#card')) return;
+  if (route()[1] === 'coaching') return drawCoaching();
+  const p = progress(taken(), games, filter.period, filter.lead), weeks = filter.lead === 'weeks';
+  paint({
+    name: state.me || 'My jiu jitsu progress', n: p.n, sub: weeks ? (p.past ? 'Longest streak' : 'Current streak') : periodName(),
+    line: `${units(p.n, p.unit)} ${weeks ? 'in a row' : filter.lead === 'time' ? 'of game time' : 'of ecological jiu jitsu'}`, badge: badge(p, weeks ? ' in a row' : ''),
+    facts: pickFacts([['classes', p.classes.toLocaleString(), units(p.classes, 'class')], ['days', p.days.toLocaleString(), `${units(p.days, 'day')} trained`], ['time', human(p.seconds), 'game time'], ['', p.rounds.toLocaleString(), units(p.rounds, 'round')]], filter.lead),
+    heading: filter.top === 'games' ? 'Most played games' : 'Most played positions', rows: topRows(p, filter.top),
+    alt: `${units(p.n, p.unit)}${AFTER[filter.lead]}${weeks ? '' : `, ${PERIODS[filter.period].toLowerCase()}`}`, file: `jiu-jitsu-progress-${localDate()}.png`,
+  });
+}
+
+// The coach's version: only classes they taught, and only attendance from those classes.
+const COACH_LEADS = { classes: 'Classes', time: 'Time coached', days: 'Days' };
+const COACH_TOPS = { students: 'Top students', games: 'Top games', none: 'Neither' };
+function coaching() {
+  const prefix = { year: localDate().slice(0, 4), month: localDate().slice(0, 7) }[filter.period] || '';
+  const p = progress(taught(), games, filter.period, filter.coachLead), ranked = state.coaching.on ? topStudents(state.coaching, taught().filter(c => c.date.startsWith(prefix))) : [];
+  return { ...p, ranked };
+}
+function drawCoaching() {
+  const p = coaching(), lead = filter.coachLead, after = lead === 'time' ? ' coached' : ' taught', who = filter.fullNames ? s => s.name : s => shortName(s.name);
+  const named = p.ranked.filter(s => !s.noPic), place = s => named.findIndex(x => x.n === s.n) + 1; // ties share a place
+  paint({
+    name: state.me || 'My coaching', sub: `Coaching · ${periodName()}`, n: p.n, line: units(p.n, p.unit) + after, badge: badge(p, after),
+    facts: pickFacts([['classes', p.classes.toLocaleString(), `${units(p.classes, 'class')} taught`], ['time', human(p.seconds), 'coached'], ['days', p.days.toLocaleString(), units(p.days, 'day')], ['', p.rounds.toLocaleString(), units(p.rounds, 'round')]], lead),
+    heading: filter.coachTop === 'students' ? 'Top students by classes attended' : 'Most taught games',
+    rows: filter.coachTop === 'students' ? named.slice(0, 5).map(s => [`#${place(s)}  ${who(s)}`, s.n, plural(s.n, 'class')]) : topRows(p, filter.coachTop),
+    alt: `${units(p.n, p.unit)}${after}, ${PERIODS[filter.period].toLowerCase()}`, file: `coaching-${localDate()}.png`,
+  });
 }
 async function shareFile(file) {
   // Returns false when the person closes the share menu without choosing anything.
@@ -560,12 +746,13 @@ let pending = null;
 function preview(c) {
   pending = c;
   const mine = state.classes.find(x => x.id === c.id), running = state.active?.id === c.id;
-  const sameDay = !mine && !running && (state.classes.some(x => x.date === c.date) || (state.active?.date === c.date && state.active.rounds.length));
-  openDialog(`<h2>${esc(title(c))}</h2>${c.coach ? `<p class="coach">${esc(coached(c))}</p>` : ''}<p class="muted">${niceDate(c.date)} · ${human(total(c.rounds))} in ${plural(c.rounds.length, 'round')}</p>
+  const sameDay = !mine && !running && (taken().some(x => x.date === c.date) || (state.active?.date === c.date && state.active.rounds.length && isTaken(state.active)));
+  openDialog(`<h2>${esc(title(c))}</h2>${c.coach ? `<p class="coach">${esc(coached(c))}</p>` : ''}<p class="muted">${when(c)} · ${human(total(c.rounds))} in ${plural(c.rounds.length, 'round')}</p>
     ${running ? '<p class="note">This is the class you are running now, so it will be in your history when you finish it.</p>' : mine ? '<p class="note">This class is already in your history. You can replace your copy with this one.</p>' : ''}
     ${sameDay ? '<p class="note">You already have a class on this day. If you timed the same one yourself, adding this would count it twice.</p>' : ''}
     ${isIOS && !installed() ? '<p class="note">This will be saved in this browser. If you use the home screen app, copy the code and add it there instead.<br><button data-do="copy-pending" style="margin-top:8px">Copy code</button></p>' : ''}
-    ${running ? '' : `<p class="small">Untick any rounds you sat out.</p>${c.rounds.map((r, i) => `<label class="check"><input type="checkbox" data-r="${i}" checked><span>${esc(gameName(r.g))}</span><span class="num">${clock(r.s)}</span></label>`).join('')}`}
+    ${running ? '' : `<p class="small">Untick any rounds you sat out.</p>${c.rounds.map((r, i) => `<label class="check"><input type="checkbox" data-r="${i}" checked><span>${esc(gameName(r.g))}</span><span class="num">${clock(r.s)}</span></label>`).join('')}
+    <label>My notes (optional)<textarea id="new-note" rows="3" maxlength="${NOTE_MAX}" placeholder="What worked? What did you find out?">${esc(mine?.note)}</textarea></label><p class="small muted">Only you can see these. You can add or change them later in History.</p>`}
     <div class="actions"><button data-do="close">${running ? 'Close' : 'Cancel'}</button>${running ? '' : `<button class="primary" data-do="accept">${mine ? 'Replace my copy' : 'Add to my history'}</button>`}</div>`);
 }
 const backupFile = () => new File([backupText(state.classes, state.me, coachData())], `eco-jj-backup-${localDate()}.txt`, { type: 'text/plain' });
@@ -583,6 +770,9 @@ function restoreFrom(b) {
   const fresh = b.classes.filter(c => !have.has(c.id) && have.add(c.id));
   const empty = !state.classes.length && !coachData(), before = JSON.stringify(coachData());
   state.classes.push(...fresh);
+  // Bring back notes for classes already here, but never write over one.
+  let notes = 0;
+  for (const c of b.classes) { const mine = state.classes.find(x => x.id === c.id); if (c.note && mine && !mine.note) { mine.note = c.note; notes++; } }
   if (b.coaching?.students.length) {
     const { students, classes } = mergeCoaching(state.coaching, b.coaching);
     state.coaching = { on: true, students, classes };
@@ -591,7 +781,7 @@ function restoreFrom(b) {
   if (empty && b.name) { state.backup = backupMark(state.classes, Date.now(), coachData()); save(); } // a new phone that now matches its backup
   render();
   const roster = JSON.stringify(coachData()) !== before;
-  toast(roster ? `${plural(fresh.length, 'class')} and student attendance restored` : fresh.length ? `${plural(fresh.length, 'class')} restored` : 'Everything in that backup is already here', 4000);
+  toast(roster ? `${plural(fresh.length, 'class')} and student attendance restored` : fresh.length ? `${plural(fresh.length, 'class')} restored` : notes ? `Notes restored for ${plural(notes, 'class')}` : 'Everything in that backup is already here', 4000);
 }
 function backedUp(mark) { state.locked = true; state.backup = mark; save(); closeDialog(); render(); toast('Backup made. Check the file is where you want it.', 5000); }
 const pickFile = accept => new Promise(res => {
@@ -679,7 +869,7 @@ const actions = {
   reopen() {
     const c = here();
     state.classes = state.classes.filter(x => x !== c);
-    state.active = { id: c.id, date: c.date, name: c.name, coach: c.coach, rounds: c.rounds, games: [...new Set([...c.rounds.map(r => r.g), ...(state.active?.games || [])])], touched: Date.now() };
+    state.active = { id: c.id, date: c.date, name: c.name, coach: c.coach, rounds: c.rounds, note: c.note, gi: c.gi || '', role: c.role || '', games: [...new Set([...c.rounds.map(r => r.g), ...(state.active?.games || [])])], touched: Date.now() };
     save(); go('#/today', true);
   },
   'edit-round'(d) {
@@ -692,12 +882,14 @@ const actions = {
   'delete-round'() { editing.list.rounds.splice(editing.i, 1); commit(); toast('Round deleted'); },
   'edit-class'() {
     const c = here();
-    openDialog(`<h2>Edit class</h2><label>Name<input id="c-name" maxlength="60" value="${esc(c.name)}"></label>${coachField('c-coach', c.coach)}<label>Date<input id="c-date" type="date" value="${c.date}"></label><div class="actions"><button data-do="close">Cancel</button><button class="primary" data-do="save-class">Save</button></div>`);
+    openDialog(`<h2>Edit class</h2><label>Name<input id="c-name" maxlength="60" value="${esc(c.name)}"></label>${coachField('c-coach', c.coach)}<label>Gi or nogi<select id="c-gi"><option value="">Not set</option>${Object.entries(GI).map(([v, t]) => `<option value="${v}" ${c.gi === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label>Date<input id="c-date" type="date" value="${c.date}"></label><div class="actions"><button data-do="close">Cancel</button><button class="primary" data-do="save-class">Save</button></div>`);
   },
   'save-class'() {
     const c = here(), date = $('#c-date').value;
     if (!isDate(date)) return toast('Pick a date');
-    c.name = $('#c-name').value.trim(); c.coach = $('#c-coach').value.trim(); c.date = date; commit();
+    c.name = $('#c-name').value.trim(); c.coach = $('#c-coach').value.trim(); c.date = date;
+    if ($('#c-gi').value) c.gi = $('#c-gi').value; else delete c.gi;
+    commit();
   },
   'use-coach'(d) { const i = document.getElementById(d.for); i.value = d.name; i.dispatchEvent(new Event('input', { bubbles: true })); },
   'remove-round'(d) {
@@ -706,7 +898,7 @@ const actions = {
     openDialog(`<h2>Remove this round?</h2><p>${esc(gameName(r.g))}, ${clock(r.s)}, will no longer count in your history. To get it back, add the coach's class again.</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-remove" data-i="${+d.i}">Remove round</button></div>`);
   },
   'really-remove'(d) { const c = here(); state.classes[state.classes.indexOf(c)] = without(c, new Set([+d.i])); commit(); toast('Round removed'); },
-  'delete-class'() { const c = here(); if (c.imported) return openDialog(`<h2>Remove yourself from this class?</h2><p>${esc(title(c))}, ${niceDate(c.date)}, will no longer count in your history. To get it back, add the coach's class again.</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-delete">Remove me</button></div>`); openDialog(`<h2>Delete this class?</h2><p>${esc(title(c))}, ${niceDate(c.date)}, will be removed from your history${hereCount(attendance(c.id)) ? ', along with its attendance' : ''}. This can't be undone.</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-delete">Delete class</button></div>`); },
+  'delete-class'() { const c = here(); if (c.imported) return openDialog(`<h2>Remove yourself from this class?</h2><p>${esc(title(c))}, ${niceDate(c.date)}, will no longer count in your history. To get it back, add the coach's class again.${c.note ? ' <b>Your notes on it will be deleted for good.</b>' : ''}</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-delete">Remove me</button></div>`); openDialog(`<h2>Delete this class?</h2><p>${esc(title(c))}, ${niceDate(c.date)}, will be removed from your history${hereCount(attendance(c.id)) ? ', along with its attendance' : ''}. ${c.note ? 'Your notes on it go too. ' : ''}This can't be undone.</p><div class="actions"><button data-do="close">Keep it</button><button class="danger" data-do="really-delete">Delete class</button></div>`); },
   'really-delete'() { const c = here(); if (!c.imported) state.coaching.classes = state.coaching.classes.filter(r => r.id !== c.id); state.classes = state.classes.filter(x => x !== c); save(); closeDialog(); go('#/history', true); toast(c.imported ? 'Removed from your history' : 'Class deleted'); },
 
   add: () => { closeDialog(); addDialog(); },
@@ -721,18 +913,59 @@ const actions = {
     const old = state.classes.find(x => x.id === pending.id);
     const gone = new Set(pending.rounds.map((_, i) => i).filter(i => !keep.has(i)));
     const c = { ...(gone.size ? without(pending, gone) : pending), imported: old ? old.imported : true };
+    if (old?.role) c.role = old.role;
+    const note = cleanNote($('#new-note').value);
+    if (note) c.note = note;
     if (!c.imported) delete c.full; // the person who ran the class edits it directly
     state.classes = [...state.classes.filter(x => x.id !== c.id), c];
-    filter.month = c.date.slice(0, 7);
+    filter.month = c.date.slice(0, 7); filter.side = isTaken(c) ? 'taken' : 'taught';
     save(); navigator.storage?.persist?.().catch(() => {});
     closeDialog(); go('#/history'); toast('Added to your history');
   },
 
+  'full-names'(d) { filter.fullNames = d.v; render(); },
   'progress-set'(d) { filter[d.key] = d.v; render(); },
   cheered() { cheer(newMilestones()); render(); },
   chart(d) { filter.chart = d.v; render(); },
   'all-games'() { filter.allGames = !filter.allGames; render(); },
   celebrate(d) { cheer(newMilestones().filter(p => p.lead === d.lead)); filter.period = ''; filter.lead = d.lead; go('#/progress'); },
+  rotate() {
+    const p = partners(), ids = hereNow().map(s => s.id).filter(i => !p.away.includes(i));
+    if (ids.length < 2) return;
+    if (state.active) state.active.touched = Date.now();
+    setPartners({ now: rotate(p.now, ids, !p.sit), prev: p.now }); scrollTo(0, 0);
+  },
+  unrotate() { setPartners({ now: partners().prev, prev: null }); },
+  'reset-partners'() { setPartners({ now: null, prev: null }); scrollTo(0, 0); },
+  spare(d) { setPartners({ sit: !!d.v }); if (partners().now) toast('This applies from the next rotate'); },
+  // The link itself opens the screen. Numbers are kept, but never more than there are games left.
+  suggest() { rollOver(); plan.picks = []; for (const id in plan.want) plan.want[id] = Math.min(plan.want[id], suggestPool(id).length); },
+  want(d) {
+    plan.want[d.id] = (plan.want[d.id] || 0) + +d.n; render();
+    const b = [...document.querySelectorAll(`[data-do=want][data-id="${d.id}"]`)];
+    (b.find(x => x.dataset.n === d.n && !x.disabled) || b.find(x => !x.disabled))?.focus();
+  },
+  'make-class'() { makeClass(); go('#/suggest/class'); },
+  'plan-fresh'(d) { plan.fresh = !!d.v; if (route()[1] === 'class') makeClass(); render(); },
+  replan() { makeClass(plan.picks.map(p => p.g)); render(); },
+  swap(d) {
+    const p = plan.picks[+d.i], next = nextFor(+d.i), order = plan.order[p.from];
+    order.push(...order.splice(order.indexOf(p.g), 1)); // the one swapped out goes to the back of the line
+    p.g = next; render();
+  },
+  'use-plan'() { const ids = plan.picks.map(p => p.g); addGames(ids); plan.picks = []; plan.want = {}; go('#/today'); toast(`${plural(ids.length, 'game')} added to today`); },
+  'any-day'() { filter.day = ''; render(); },
+  template(d) {
+    rollOver();
+    const c = state.classes.find(x => x.id === d.id), ids = gamesIn(c).filter(g => games.has(g)), waiting = state.active?.games.some(g => !played(g));
+    if (!ids.length) return toast('None of its games are in the current game list', 4000);
+    openDialog(`<h2>Use this class today?</h2><p class="muted">${esc([c.name, when(c), coached(c)].filter(Boolean).join(' · '))}</p><ul>${ids.map(g => `<li>${esc(gameName(g))}</li>`).join('')}</ul>
+      <p class="small muted">${waiting ? 'You already have games planned for today. Add these to them, or replace the ones you haven\'t played yet.' : 'Only the games are copied. Times, coach and attendance start fresh.'}</p>
+      <div class="actions"><button data-do="close">Cancel</button>${waiting ? `<button data-do="use-template" data-id="${c.id}" data-replace="1">Replace</button>` : ''}<button class="primary" data-do="use-template" data-id="${c.id}">${waiting ? 'Add' : 'Use these games'}</button></div>`);
+  },
+  'use-template'(d) { addGames(gamesIn(state.classes.find(x => x.id === d.id)).filter(g => games.has(g)), !!d.replace); closeDialog(); go('#/today'); toast("Today's games are ready"); },
+  'use-set'(d) { filter[d.key] = d.v; filter.useAll = false; render(); },
+  'use-all'() { filter.useAll = !filter.useAll; render(); },
   'coach-mode'() { state.coaching.on = !state.coaching.on; save(); render(); toast(state.coaching.on ? 'Coach mode is on. See the Students tab.' : 'Coach mode is off. Your student list is kept.', 4000); },
   'add-here'() {
     const name = tidy($('#find').value);
@@ -791,6 +1024,16 @@ const actions = {
   },
   copy: () => copy(encode(original(here())), 'Code copied'),
 
+  side(d) { filter.side = d.v; render(); },
+  'free-roll'() { rollOver(); addGames([FREE.id]); go(`#/game/${FREE.id}`); },
+  next() { rollOver(); active().started = true; save(); go('#/today'); scrollTo(0, 0); },
+  gi(d) { const a = active(); a.gi = a.gi === d.v ? '' : d.v; save(); render(); }, // tapping the chosen one again clears it
+  role(d) {
+    const c = route()[0] === 'class' ? here() : active();
+    if (c === state.active) state.role = d.v;
+    if (d.v) c.role = d.v; else delete c.role;
+    save(); render();
+  },
   range(d) { filter.range = d.v; render(); },
   month(d) { const [y, m] = filter.month.split('-').map(Number); filter.month = localDate(new Date(y, m - 1 + +d.n, 1, 12).getTime()).slice(0, 7); $('.cal').outerHTML = calendar(); },
   backup() {
@@ -829,13 +1072,31 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'q' || e.target.id === 'cat') { filter[e.target.id] = e.target.value; $('#results').innerHTML = results(); }
+  if (e.target.id === 'use-cat') { filter.useCat = e.target.value; filter.useAll = false; render(); $('#use-cat').focus(); }
   if (e.target.id === 'find') $('#present').innerHTML = presentList(route()[1], e.target.value);
+  if (e.target.dataset.pic) {
+    const s = state.coaching.students.find(x => x.id === e.target.dataset.pic);
+    if (e.target.checked) delete s.noPic; else s.noPic = true;
+    save(); render(); $(`[data-pic="${s.id}"]`)?.focus({ preventScroll: true });
+  }
+  if (e.target.dataset.pairing) {
+    const id = e.target.dataset.pairing, away = partners().away.filter(i => i !== id);
+    setPartners({ away: e.target.checked ? away : [...away, id] }); $(`[data-pairing="${id}"]`).focus({ preventScroll: true });
+  }
   if (e.target.dataset.student) mark(e.target.dataset.student, e.target.checked);
+  if (e.target.id === 'gi') { filter.gi = e.target.value; render(); $('#gi')?.focus(); }
   if (e.target.id === 'coach') { filter.coach = e.target.value; render(); $('#coach')?.focus(); }
+  if (e.target.id === 'note') {
+    const c = here(), note = cleanNote(e.target.value);
+    if (note) c.note = note; else delete c.note;
+    save();
+  }
   if (e.target.id === 'me') { state.me = e.target.value.trim(); save(); drawProgress(); }
-  if (e.target.id === 'class-coach' && state.active) { state.active.coach = e.target.value.trim(); save(); }
-  if (e.target.id === 'class-name' && state.active) { state.active.name = e.target.value.trim(); save(); }
+  if (e.target.id === 'class-coach') { active().coach = e.target.value.trim(); save(); }
+  if (e.target.id === 'class-name') { active().name = e.target.value.trim(); save(); }
 });
+// Date boxes fire while a date is still being typed, so wait until it is finished.
+document.addEventListener('change', e => { if (e.target.id === 'day') { filter.day = e.target.value; render(); } });
 function arrive() {
   const c = location.hash.startsWith('#EJ1') && decode(location.hash);
   if (location.hash.startsWith('#EJ1')) {
@@ -862,7 +1123,7 @@ try {
   if (!res.ok) throw new Error(res.status);
   const data = await res.json();
   cats = data.categories;
-  games = new Map(data.games.map(g => [g.id, g]));
+  games = new Map([...data.games, FREE].map(g => [g.id, g]));
   repeated = new Set(data.games.map(g => g.name).filter((n, i, all) => all.indexOf(n) !== i));
   rollOver();
   arrive();

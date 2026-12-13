@@ -50,7 +50,7 @@ export const byGame = rounds => {
 // ---------- Share codes ----------
 // EJ1.<id>.<yyyymmdd>.<name>.<check>.<game>_<sec>_<sec>.<game>_<sec>
 // Only URL-safe characters, so it survives links, chats and QR codes.
-// The name part holds "class name\ncoach". Codes made before coaches existed have just the name.
+// The name part holds "class name\ncoach\ngi", with empty ends left off. Older codes have fewer parts.
 
 const b64 = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -69,7 +69,7 @@ export const encode = c => {
     const last = groups[groups.length - 1];
     if (last && last[0] === r.g) last.push(r.s); else groups.push([r.g, r.s]);
   }
-  const head = [c.id, c.date.replace(/-/g, ''), c.name || c.coach ? b64(c.coach ? `${c.name}\n${c.coach}` : c.name) : '-'];
+  const head = [c.id, c.date.replace(/-/g, ''), b64([c.name || '', c.coach || '', GI[c.gi] ? c.gi : ''].join('\n').replace(/\n+$/, '')) || '-'];
   const body = groups.map(g => g.join('_'));
   return ['EJ1', ...head, check([...head, ...body].join('.')), ...body].join('.');
 };
@@ -77,10 +77,10 @@ export const encode = c => {
 const decodeOne = text => {
   const [, id, d, name, sum, ...body] = text.split('.');
   if (!body.length || check([id, d, name, ...body].join('.')) !== sum) return null;
-  const [title, coach = ''] = name === '-' ? [''] : unb64(name).split('\n');
+  const [title, coach = '', gi] = name === '-' ? [''] : unb64(name).split('\n');
   const c = {
     id, date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`,
-    name: title, coach,
+    name: title, coach, gi,
     rounds: body.flatMap(b => { const [g, ...s] = b.split('_'); return s.map(x => ({ g, s: Number(x) })); }),
   };
   return cleanClass(c);
@@ -98,6 +98,16 @@ export const decode = text => {
 
 const text = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
+export const GI = { gi: 'Gi', nogi: 'Nogi' };
+// role is this person's own part in a class, so like notes it is never in share codes:
+// 'teach' = only taught it, 'both' = taught and trained, nothing = trained.
+export const isTaken = c => c.role !== 'teach';
+export const isTaught = c => c.role === 'teach' || c.role === 'both';
+
+// A person's own notes on a class. Private: share codes never include them, backups do.
+export const NOTE_MAX = 2000;
+export const cleanNote = s => typeof s === 'string' ? s.replace(/\r\n?/g, '\n').trim().slice(0, NOTE_MAX) : '';
+
 // Validates untrusted data (share codes, backup files). Returns null when unusable.
 export const cleanClass = c => {
   if (!c || typeof c !== 'object' || !/^[a-z0-9]{4,20}$/.test(c.id) || !isDate(c.date) || !Array.isArray(c.rounds)) return null;
@@ -110,6 +120,10 @@ export const cleanClass = c => {
   const out = { id: c.id, date: c.date, name: text(c.name), coach: text(c.coach), rounds, imported: !!c.imported };
   const full = c.full && cleanClass({ ...c, rounds: c.full, full: null });
   if (full) out.full = full.rounds;
+  const note = cleanNote(c.note);
+  if (note) out.note = note;
+  if (Object.hasOwn(GI, c.gi)) out.gi = c.gi;
+  if (c.role === 'teach' || c.role === 'both') out.role = c.role;
   return out;
 };
 
@@ -173,8 +187,80 @@ export const progress = (classes, games, period, lead, today = localDate()) => {
   return { ...s, classes: list.length, n, unit, mark, exact: mark === n, past, start: st.start };
 };
 
+// ---------- Planning ----------
+// records: [{ id, date, games }]. Returns Map of game -> { n: classes it was used in since `from`, last: latest date ever }.
+// The same class listed twice (history and attendance) counts once.
+export const gameUse = (records, from = '') => {
+  const seen = new Set(), use = new Map();
+  for (const r of records) for (const g of r.games) {
+    if (seen.has(`${r.id} ${g}`)) continue;
+    seen.add(`${r.id} ${g}`);
+    const u = use.get(g) || { n: 0, last: '' };
+    if (r.date >= from) u.n++;
+    if (r.date > u.last) u.last = r.date;
+    use.set(g, u);
+  }
+  return use;
+};
+// Order to suggest games in: shuffled, or longest unused first (never used before all, ties shuffled).
+export const suggestOrder = (ids, use, fresh, rand = Math.random) => {
+  const a = [...ids];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return fresh ? a.sort((x, y) => (use.get(x)?.last || '').localeCompare(use.get(y)?.last || '')) : a;
+};
+
+// ---------- Partners ----------
+// Round-robin circle: the first person stays put and everyone else moves one seat each rotation, so each
+// pair meets once before any repeats. '' is the empty seat when numbers are odd.
+const seatPairs = (ring, step) => {
+  const n = ring.length, at = i => i === 0 ? ring[0] : ring[1 + (i - 1 + step) % (n - 1)];
+  return [...Array(n / 2)].map((_, i) => [at(i), at(n - 1 - i)]);
+};
+const pairKey = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
+export const haveMet = (p, a, b) => p.met[pairKey(a, b)] || 0;
+
+// When people arrive or leave, seat everyone again so the next few rotations repeat as little as possible.
+const seat = (ids, p, rand) => {
+  const ring = suggestOrder(ids.length % 2 ? [...ids, ''] : ids, new Map(), false, rand), steps = Math.min(4, ring.length - 1);
+  const cost = () => {
+    let c = 0;
+    for (let s = 0; s < steps; s++) for (const [a, b] of seatPairs(ring, s)) c += 10 ** (3 - s) * (a && b ? haveMet(p, a, b) : 2 * (p.odd[a || b] || 0));
+    return c;
+  };
+  let best = cost();
+  for (let k = 0; best && k < 3000; k++) {
+    const i = Math.floor(rand() * ring.length), j = Math.floor(rand() * ring.length);
+    [ring[i], ring[j]] = [ring[j], ring[i]];
+    const c = cost();
+    if (c <= best) best = c; else [ring[i], ring[j]] = [ring[j], ring[i]];
+  }
+  return ring;
+};
+
+// p: { ring, step, round, met, odd, groups, out } or null to begin. odd = times each person was the spare one.
+// three: the spare person joins a pair instead of sitting out. Needs at least 2 people.
+export const rotate = (p, ids, three, rand = Math.random) => {
+  p = p ? structuredClone(p) : { ring: [], step: 0, round: 0, met: {}, odd: {}, groups: [], out: '' };
+  const seated = p.ring.filter(Boolean);
+  if (seated.length === ids.length && ids.every(i => seated.includes(i))) p.step = (p.step + 1) % (p.ring.length - 1);
+  else { p.ring = seat(ids, p, rand); p.step = 0; }
+  const pairs = seatPairs(p.ring, p.step), spare = pairs.find(x => x.includes(''))?.find(Boolean) || '';
+  p.groups = pairs.filter(x => !x.includes(''));
+  p.out = '';
+  if (spare) {
+    p.odd[spare] = (p.odd[spare] || 0) + 1;
+    if (three) {
+      const known = g => haveMet(p, spare, g[0]) + haveMet(p, spare, g[1]);
+      p.groups.reduce((a, g) => known(g) < known(a) ? g : a).push(spare);
+    } else p.out = spare;
+  }
+  for (const g of p.groups) g.forEach((a, i) => g.slice(i + 1).forEach(b => { p.met[pairKey(a, b)] = haveMet(p, a, b) + 1; }));
+  p.round++;
+  return p;
+};
+
 // ---------- Attendance (coach mode) ----------
-// students: [{ id, name, off?, also? }]. off = stopped coming. also = this person's ids on other coaches' phones.
+// students: [{ id, name, off?, noPic?, also? }]. off = stopped coming. noPic = leave out of shared pictures. also = this person's ids on other coaches' phones.
 // classes: [{ id, date, name, coach, games, marks }]. marks: { studentId: time }, negative when unticked.
 // Keeping the time of every tick lets two coaches' lists combine with the latest answer winning.
 const ID = /^[a-z0-9]{8}$/;
@@ -189,11 +275,18 @@ export const studentStats = (students, classes, today = localDate()) => {
     return { ...s, list, n: list.length, recent: list.filter(c => c.date >= month).length, last: list[0]?.date || '' };
   });
 };
+// Students who came to the given classes, most often first.
+export const topStudents = (coaching, classes) => {
+  const ids = new Set(classes.map(c => c.id)), list = coaching.classes.filter(c => ids.has(c.id));
+  return coaching.students.map(s => ({ ...s, n: list.filter(c => isHere(c, s.id)).length })).filter(s => s.n).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+};
+// "Ana Maria Cruz" -> "Ana C."
+export const shortName = name => { const p = name.trim().split(/\s+/); return p.length < 2 ? name.trim() : `${p[0]} ${[...p[p.length - 1]][0].toUpperCase()}.`; };
 export const daysAgo = (d, today = localDate()) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
 
 // Two entries that are the same person become one (keeps `to`).
 export const combineStudents = (d, from, to) => ({
-  students: d.students.filter(s => s.id !== from).map(s => s.id !== to ? s : { ...s, also: [...new Set([...(s.also || []), from, ...(d.students.find(x => x.id === from)?.also || [])])] }),
+  students: d.students.filter(s => s.id !== from).map(s => s.id !== to ? s : { ...s, ...(d.students.find(x => x.id === from)?.noPic && { noPic: true }), also: [...new Set([...(s.also || []), from, ...(d.students.find(x => x.id === from)?.also || [])])] }),
   classes: d.classes.map(c => {
     if (!Object.hasOwn(c.marks, from)) return c;
     const { [from]: t, ...marks } = c.marks;
@@ -211,6 +304,7 @@ export const mergeCoaching = (mine, theirs) => {
     if (!s) { s = { ...t }; students.push(s); added.push(s.name); }
     const also = [...new Set([...(s.also || []), ...all])].filter(i => i !== s.id);
     if (also.length) s.also = also;
+    if (t.noPic) s.noPic = true; // either coach leaving someone out is enough
     ids.set(t.id, s.id);
   }
   let newClasses = 0;
@@ -227,7 +321,7 @@ export const cleanCoaching = d => {
   if (!Array.isArray(d?.students) || !Array.isArray(d.classes)) return null;
   const students = d.students.filter(s => s && ID.test(s.id) && text(s.name)).map(s => {
     const also = Array.isArray(s.also) ? s.also.filter(i => ID.test(i)) : [];
-    return { id: s.id, name: text(s.name), ...(s.off && { off: true }), ...(also.length && { also }) };
+    return { id: s.id, name: text(s.name), ...(s.off && { off: true }), ...(s.noPic && { noPic: true }), ...(also.length && { also }) };
   });
   const known = new Set(students.map(s => s.id));
   const classes = d.classes.filter(c => c && /^[a-z0-9]{4,20}$/.test(c.id) && isDate(c.date) && c.marks && typeof c.marks === 'object').map(c => ({
