@@ -1,0 +1,2313 @@
+{
+  "schema_version": 1,
+  "categories": [
+    {
+      "id": "ST",
+      "name": "Standing"
+    },
+    {
+      "id": "TU",
+      "name": "Turtle"
+    },
+    {
+      "id": "OG",
+      "name": "Open Guard"
+    },
+    {
+      "id": "SG",
+      "name": "Seated Guard"
+    },
+    {
+      "id": "CG",
+      "name": "Closed Guard"
+    },
+    {
+      "id": "HG",
+      "name": "Half Guard"
+    },
+    {
+      "id": "BG",
+      "name": "Butterfly Guard"
+    },
+    {
+      "id": "XG",
+      "name": "X Guard"
+    },
+    {
+      "id": "LE",
+      "name": "Leg Entanglements"
+    },
+    {
+      "id": "SC",
+      "name": "Side Control"
+    },
+    {
+      "id": "NS",
+      "name": "North-South"
+    },
+    {
+      "id": "MT",
+      "name": "Mount"
+    },
+    {
+      "id": "BC",
+      "name": "Back Control"
+    },
+    {
+      "id": "SUB",
+      "name": "Submissions"
+    },
+    {
+      "id": "GM",
+      "name": "General Movement"
+    }
+  ],
+  "games": [
+    {
+      "id": "ST-01",
+      "name": "Wrist or Elbow to Knee",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "player_a",
+          "description": "Control wrist or elbow and tap knee."
+        },
+        {
+          "role": "player_b",
+          "description": "Same objective."
+        }
+      ],
+      "constraints": [
+        "Warmup"
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "ST-02",
+      "name": "Grip Game",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "player_a",
+          "description": "Obtain more grips than partner."
+        },
+        {
+          "role": "player_b",
+          "description": "Same objective."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "ST-03",
+      "name": "Circles",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "player_a",
+          "description": "Create a circle around partner's legs or body."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "ST-04",
+      "name": "Frames",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Secure a leg or body lock."
+        },
+        {
+          "role": "defender",
+          "description": "Prevent connections."
+        }
+      ],
+      "constraints": [
+        "Defender uses upper body only."
+      ],
+      "progressions": [
+        {
+          "description": "A attacks"
+        },
+        {
+          "description": " B attacks"
+        },
+        {
+          "description": " both attack."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "ST-05",
+      "name": "Prevent Hand Locking",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": "Rear player behind front player, who controls rear player's knuckles.",
+      "objectives": [
+        {
+          "role": "rear",
+          "description": "Lock hands around waist or leg."
+        },
+        {
+          "role": "front",
+          "description": "Return to neutral and create distance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "After creating distance both pursue body lock or single leg."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "ST-06",
+      "name": "Guard Pullers",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": "Standing",
+      "objectives": [
+        {
+          "role": "passing_player",
+          "description": "Initiate a pass within a few seconds."
+        },
+        {
+          "role": "guard_player",
+          "description": "Pull guard and establish control."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "ST-07",
+      "name": "Head, Shoulders, Knees and Toes",
+      "category_id": "ST",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "player_a",
+          "description": "Establish collar tie, underhook, knee control or foot control."
+        },
+        {
+          "role": "player_b",
+          "description": "Same objective."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-01",
+      "name": "Just Stand Up",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "One hand and opposite leg on mat; partner behind.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Make both hands or a hip touch mat."
+        },
+        {
+          "role": "bottom",
+          "description": "Stand with both feet on mat."
+        }
+      ],
+      "constraints": [
+        "Top cannot lock hands."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-02",
+      "name": "Referee Position",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "Referee position with one leg up.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Make hands or knees touch mat."
+        },
+        {
+          "role": "bottom",
+          "description": "Stand up."
+        }
+      ],
+      "constraints": [
+        "Top cannot lock hands."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-03",
+      "name": "Turtle Breakdown",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "Bottom in turtle, top behind.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Flatten hips or establish both hooks."
+        },
+        {
+          "role": "bottom",
+          "description": "End up on top, wrestle up or stand."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-04",
+      "name": "Wrist Ride",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "Bottom on knees; top behind with double underhooks and wrist control.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Stay behind elbows and keep hands on floor."
+        },
+        {
+          "role": "bottom",
+          "description": "Win underhook and create distance or turn in."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-05",
+      "name": "Hooked Turtle",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "Bottom on all fours; top has hooks.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Flatten bottom."
+        },
+        {
+          "role": "bottom",
+          "description": "Strip hooks and end up on top."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [
+        "Disengagement or transition outside turtle."
+      ],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-06",
+      "name": "Turtle Head and Arm",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "Top arms around neck and armpit with connected grip.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Make bottom's back touch mat."
+        },
+        {
+          "role": "bottom",
+          "description": "Free head."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "TU-07",
+      "name": "Turtle Head and Arm: Hip Control",
+      "category_id": "TU",
+      "subcategory": null,
+      "starting_position": "Top arm around neck and outside shoulder, hands connected.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Get back on mat and cover hips."
+        },
+        {
+          "role": "bottom",
+          "description": "Free head."
+        }
+      ],
+      "constraints": [
+        "Tapping permitted."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-01",
+      "name": "Feet on Hips",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain hips in front of bottom's feet."
+        },
+        {
+          "role": "bottom",
+          "description": "Continuously place feet on hips."
+        }
+      ],
+      "constraints": [
+        "No win conditions."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-02",
+      "name": "Retention",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Top standing.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Get past legs, close distance and pass."
+        },
+        {
+          "role": "bottom",
+          "description": "Establish grips and lock down top."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Bottom starts with grips of their choosing."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-04",
+      "name": "Never Gonna Give You Up",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Establish and continuously maintain at least one connection."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep or wrestle up."
+        }
+      ],
+      "constraints": [
+        "Top stays on feet; no chest-to-chest or dropping to knees."
+      ],
+      "progressions": [
+        {
+          "description": "Level 2: establish knee between opponent’s legs and regain when lost."
+        },
+        {
+          "description": "Level 3: after getting leg between opponent’s legs or outside knee, pass and surround hips with something on each side."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-05",
+      "name": "Spider Guard",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Spider guard.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Break grips."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-06",
+      "name": "De La Riva",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "De La Riva guard.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Break grips."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-07",
+      "name": "Chest Over Chest",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Get chest above bottom's chest to pass."
+        },
+        {
+          "role": "bottom",
+          "description": "Continuously attack."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-08",
+      "name": "Speed Passing",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Continuously move and attempt to pass."
+        },
+        {
+          "role": "bottom",
+          "description": "Defend passes."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [
+        "Reset when bottom locks down top into stalemate; switch roles after pass."
+      ],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-10",
+      "name": "Double Under Pass",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Double under position.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass."
+        },
+        {
+          "role": "bottom",
+          "description": "Reguard."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-11",
+      "name": "Two on One",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Bottom has any two-on-one grips.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear grips and pass or force half guard."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep or take back."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-12",
+      "name": "Blind Man's Recovery",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Bottom elbows inside knees, eyes closed.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Choose starting position and secure side control."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-13",
+      "name": "Sleeve to Seated Guard",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Open guard with sleeve grip.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass or force half guard."
+        },
+        {
+          "role": "bottom",
+          "description": "Establish seated guard."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SG-01",
+      "name": "Stay Seated",
+      "category_id": "SG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Keep bottom on back."
+        },
+        {
+          "role": "bottom",
+          "description": "Continuously sit up and maintain distance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SG-02",
+      "name": "Seated Guard Defense",
+      "category_id": "SG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass or submit."
+        },
+        {
+          "role": "bottom",
+          "description": "Prevent pass and remain seated."
+        }
+      ],
+      "constraints": [
+        "Bottom can only defend."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SG-03",
+      "name": "Seated Leg Hug",
+      "category_id": "SG",
+      "subcategory": null,
+      "starting_position": "Bottom seated hugging a leg.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass or force half guard."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep or wrestle up."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SG-04",
+      "name": "Close the Distance",
+      "category_id": "SG",
+      "subcategory": null,
+      "starting_position": "Seated guard with distance.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass or force half guard."
+        },
+        {
+          "role": "bottom",
+          "description": "Establish connection."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SG-05",
+      "name": "Shawn's Arm Drags",
+      "category_id": "SG",
+      "subcategory": null,
+      "starting_position": "Bottom seated, top on knees.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Stand up with hands on knees."
+        },
+        {
+          "role": "bottom",
+          "description": "Get chest behind opponent's elbow."
+        }
+      ],
+      "constraints": [
+        "Top must place hands on knees to stand."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-01",
+      "name": "Nips and Hips",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Open legs and create distance."
+        },
+        {
+          "role": "bottom",
+          "description": "Get chest or hips behind opponent's elbow."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-02",
+      "name": "Kimura or Sweep",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass into half guard or further."
+        },
+        {
+          "role": "bottom",
+          "description": "Lock Kimura or sweep."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-03",
+      "name": "Overhook",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Create space."
+        },
+        {
+          "role": "bottom",
+          "description": "Keep top close."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Introduce triangle attempts."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-04",
+      "name": "Guard Breakers",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass into half guard or disengage."
+        },
+        {
+          "role": "bottom",
+          "description": "Control posture."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-06",
+      "name": "Hand to Mat",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Put opponent's hand on mat and pass into half guard."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-07",
+      "name": "Standing Guard Break",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Stand up."
+        },
+        {
+          "role": "bottom",
+          "description": "Maintain posture control."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "CG-08",
+      "name": "Overhook or High Guard",
+      "category_id": "CG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass into half guard or open legs."
+        },
+        {
+          "role": "bottom",
+          "description": "Establish overhook or high guard."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-01",
+      "name": "Knee Shield: Off-Balancing",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Knee shield.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear shield and get chest-to-chest."
+        },
+        {
+          "role": "bottom",
+          "description": "Use joints to off-balance."
+        }
+      ],
+      "constraints": [
+        "Bottom has no win condition."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-02",
+      "name": "Knee Shield: Hip Through",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Knee shield.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Flatten bottom and clear shield."
+        },
+        {
+          "role": "bottom",
+          "description": "Shoot hip through and sweep or establish deep half."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-03",
+      "name": "Knee Cut",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Knee on ground or opponent's thigh.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Establish chest-to-chest with far-side armpit control."
+        },
+        {
+          "role": "bottom",
+          "description": "Escape leg to half or open guard."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-04",
+      "name": "Underhook Fighting",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "One player starts with underhook; switch next round.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Obtain underhook."
+        },
+        {
+          "role": "bottom",
+          "description": "Obtain underhook."
+        }
+      ],
+      "constraints": [
+        "No sweeps; bottom may off-balance."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-05",
+      "name": "Dogfight",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Dogfight.",
+      "objectives": [
+        {
+          "role": "player_a",
+          "description": "Keep opponent's leg between own legs."
+        },
+        {
+          "role": "player_b",
+          "description": "Free leg."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-06",
+      "name": "Butterfly Half",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Establish chest-to-chest."
+        },
+        {
+          "role": "bottom",
+          "description": "Off-balance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Introduce sweeps."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-07",
+      "name": "Lock Your Hands",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Top has underhook.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Get arm under head and connect hands."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-08",
+      "name": "Faria Pass",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover or off-balance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-09",
+      "name": "Hip Switch",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Free trapped leg."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover or sweep."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-10",
+      "name": "Underhook and Crossface",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Knee cut.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass, maintain side control and pin shoulders for three seconds."
+        },
+        {
+          "role": "bottom",
+          "description": "Turtle and stand or get feet in front of opponent."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-11",
+      "name": "Deep Half",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Free trapped leg."
+        },
+        {
+          "role": "bottom",
+          "description": "End up on top or wrestle up."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-12",
+      "name": "Lapel Underhook",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Bottom underhook with top's lapel fed between legs.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear grip and flatten bottom in half guard or after passing."
+        },
+        {
+          "role": "bottom",
+          "description": "Wrestle up."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-13",
+      "name": "Punch Pass",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": "Punch pass position.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "HG-14",
+      "name": "Quarter Guard",
+      "category_id": "HG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass or take back."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BG-01",
+      "name": "Butterfly Connections",
+      "category_id": "BG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Get bottom onto back."
+        },
+        {
+          "role": "bottom",
+          "description": "Establish double underhooks or deep underhook and triceps control."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BG-02",
+      "name": "Butterfly Sweep",
+      "category_id": "BG",
+      "subcategory": null,
+      "starting_position": "Bottom has underhook and triceps control.",
+      "objectives": [
+        {
+          "role": "bottom",
+          "description": "Sweep top."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BG-03",
+      "name": "Butterfly Arm Drag",
+      "category_id": "BG",
+      "subcategory": null,
+      "starting_position": "Butterfly guard with arm drag.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Recover arm."
+        },
+        {
+          "role": "bottom",
+          "description": "End up on top or take back."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "XG-01",
+      "name": "X Guard Off-Balancing",
+      "category_id": "XG",
+      "subcategory": "X Guard",
+      "starting_position": "X guard.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear legs."
+        },
+        {
+          "role": "bottom",
+          "description": "Continuously off-balance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "XG-02",
+      "name": "Single Leg X",
+      "category_id": "XG",
+      "subcategory": "Single Leg X",
+      "starting_position": "SLX.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Strip grip."
+        },
+        {
+          "role": "bottom",
+          "description": "Off-balance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "XG-03",
+      "name": "SLX to X Guard",
+      "category_id": "XG",
+      "subcategory": "X Guard",
+      "starting_position": "SLX; game begins when bottom establishes X guard.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear grips."
+        },
+        {
+          "role": "bottom",
+          "description": "Off-balance."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "XG-04",
+      "name": "X Guard Transitions",
+      "category_id": "XG",
+      "subcategory": "X Guard",
+      "starting_position": "SLX.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear feet."
+        },
+        {
+          "role": "bottom",
+          "description": "Transition to X guard, potentially bringing leg onto shoulder."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "LE-01",
+      "name": "Knee Shield to Leg Entanglement",
+      "category_id": "LE",
+      "subcategory": null,
+      "starting_position": "Half guard with knee shield.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Establish chest-to-chest."
+        },
+        {
+          "role": "bottom",
+          "description": "Off-balance while getting both feet inside."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Level 2: connect to hip after getting both feet inside: foot on hip with knee pinch, feet touching on hip, reap or feet connected outside hip."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "LE-02",
+      "name": "Basic Leg Entanglements",
+      "category_id": "LE",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Explore ankle lock position, both feet outside, moving opponent's leg across and both feet inside."
+        },
+        {
+          "role": "defender",
+          "description": "Get both feet between attacker's legs."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "LE-03",
+      "name": "Entangle One Then the Other",
+      "category_id": "LE",
+      "subcategory": null,
+      "starting_position": "Both legs between opponent's legs.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Establish entanglement and switch to other leg."
+        },
+        {
+          "role": "defender",
+          "description": "Get both feet inside."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "LE-04",
+      "name": "Trip and Entangle",
+      "category_id": "LE",
+      "subcategory": null,
+      "starting_position": "Top standing, bottom controls ankle with both feet behind knees.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pass and touch shin anywhere above opponent's hip."
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep and establish leg entanglement."
+        }
+      ],
+      "constraints": [
+        "Once swept, standing player cannot stand or turn and attempts to bring both feet inside."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-01",
+      "name": "Cuddle Position (P Diddy Game)",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Establish hook."
+        },
+        {
+          "role": "bottom",
+          "description": "Get back flat on mat."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-02",
+      "name": "Chest-to-Chest Control",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain chest-to-chest."
+        },
+        {
+          "role": "bottom",
+          "description": "Create space or sweep."
+        }
+      ],
+      "constraints": [
+        "No submissions."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-03",
+      "name": "No Chest-to-Chest",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Pursue sticky underhook or leg drag."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover legs or get to knees."
+        }
+      ],
+      "constraints": [
+        "No chest-to-chest."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-04",
+      "name": "Sticky Underhook",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Use sticky underhook to initiate armbar, Kimura or omoplata."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-05",
+      "name": "Progressive Side Control",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Hold opponent down."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Medium: start both arms on opposite side and over opponent’s arms; get under one arm and connect hands."
+        },
+        {
+          "description": "Hard: same start, connect hands under both arms."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-06",
+      "name": "Leg Huggers",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": "Top hugs legs; bottom faces away posting on forearm.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain chest-to-chest or chest-to-back, progress toward back or double-underhook mount."
+        },
+        {
+          "role": "bottom",
+          "description": "Turtle and escape, reverse or recover guard."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-07",
+      "name": "Knee on Belly",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain knee-on-belly as long as possible."
+        },
+        {
+          "role": "bottom",
+          "description": "Clear knee."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-08",
+      "name": "Scarf Hold",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": "Head and arm trapped between top's hip and armpit.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain control as long as possible."
+        },
+        {
+          "role": "bottom",
+          "description": "Free head or reverse."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-09",
+      "name": "Lock Your Hands",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": "Bottom on side; top has underhook.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Connect hands around head and arm."
+        },
+        {
+          "role": "bottom",
+          "description": "Get to knees or establish underhook."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SC-10",
+      "name": "Lapel Control",
+      "category_id": "SC",
+      "subcategory": null,
+      "starting_position": "Side control or half guard.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Feed far-side lapel under head to arm under head; submit."
+        },
+        {
+          "role": "bottom",
+          "description": "Clear lapel grip and get to knees or knee shield."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "NS-01",
+      "name": "North-South: Arms Below",
+      "category_id": "NS",
+      "subcategory": null,
+      "starting_position": "Top arms below opponent's armpits.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain control."
+        },
+        {
+          "role": "bottom",
+          "description": "Escape."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Introduce submissions."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "NS-02",
+      "name": "North-South: Arms Above",
+      "category_id": "NS",
+      "subcategory": null,
+      "starting_position": "Bottom arms above top shoulders.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Maintain position."
+        },
+        {
+          "role": "bottom",
+          "description": "Escape."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "MT-01",
+      "name": "Double Underhook Mount",
+      "category_id": "MT",
+      "subcategory": null,
+      "starting_position": "Double underhooks.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Submit while preventing both opponent elbows touching their body."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover elbow position."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "MT-02",
+      "name": "Mount Transitions: Extended Arms",
+      "category_id": "MT",
+      "subcategory": null,
+      "starting_position": "Bottom extends arms; top below hips.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Transition into dominant position."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "MT-03",
+      "name": "Mount Transitions: Shrimping",
+      "category_id": "MT",
+      "subcategory": null,
+      "starting_position": "Bottom shrimping with one foot on mat.",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Establish dominant position."
+        },
+        {
+          "role": "bottom",
+          "description": "Recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BC-01",
+      "name": "Back Recovery or Bailing",
+      "category_id": "BC",
+      "subcategory": null,
+      "starting_position": "Seated; both fall toward overhook side.",
+      "objectives": [
+        {
+          "role": "back",
+          "description": "Recover back control or transition to mount."
+        },
+        {
+          "role": "front",
+          "description": "Escape."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BC-02",
+      "name": "Captain Hook",
+      "category_id": "BC",
+      "subcategory": null,
+      "starting_position": "One hook established.",
+      "objectives": [
+        {
+          "role": "back",
+          "description": "Establish second hook."
+        },
+        {
+          "role": "front",
+          "description": "Disconnect back from opponent's chest and recover."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BC-03",
+      "name": "Turtled With Hooks",
+      "category_id": "BC",
+      "subcategory": null,
+      "starting_position": "Turtle with hooks.",
+      "objectives": [
+        {
+          "role": "back",
+          "description": "Flatten or choke."
+        },
+        {
+          "role": "front",
+          "description": "Disengage."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "BC-04",
+      "name": "Single Hook Submissions",
+      "category_id": "BC",
+      "subcategory": null,
+      "starting_position": "Bottom turtle posting on hands; top seatbelt and one hook.",
+      "objectives": [
+        {
+          "role": "back",
+          "description": "Find submissions."
+        },
+        {
+          "role": "front",
+          "description": "End up on top."
+        }
+      ],
+      "constraints": [
+        "No second hook; legs may only connect for upper-body submissions."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-01",
+      "name": "Armbar Progressions",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Break defensive grip."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Level 2: start S-mount with grip and attack armbar."
+        },
+        {
+          "description": "Level 3: attacker establishes S-mount from double underhooks; defender gets elbows to attacker’s hips."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-02",
+      "name": "Straight Ankle Lock",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Control position by squeezing leg."
+        },
+        {
+          "role": "defender",
+          "description": "Get foot flat."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-03",
+      "name": "Triangle",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "Triangle locked, elbow on near-side hip.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Finish however desired."
+        },
+        {
+          "role": "defender",
+          "description": "Escape by getting both arms inside or both outside."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Level 2: finish only with non-triangle submissions such as armbars, keylocks or Kimuras."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-04",
+      "name": "Bow and Arrow",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "Start with hooks.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Establish bow-and-arrow grips."
+        },
+        {
+          "role": "defender",
+          "description": "Escape onto back or turn in."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Level 2: start without hooks."
+        },
+        {
+          "description": "Level 3: start side control with chest-to-back contact."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-05",
+      "name": "Double Underhooks to RNC",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "Back control with double underhooks.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Finish RNC."
+        },
+        {
+          "role": "defender",
+          "description": "Break grips and escape."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-06",
+      "name": "Kimura Grips",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "Knee shield.",
+      "objectives": [
+        {
+          "role": "bottom",
+          "description": "Lock Kimura grip."
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Variation B: side control; top locks Kimura grip, bottom recovers or gets to knees."
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-07",
+      "name": "Kimura Game",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Establish Kimura grip first."
+        },
+        {
+          "role": "defender",
+          "description": "Establish Kimura grip first."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-08",
+      "name": "D'Arce Entry",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "Half guard or side control.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Go under arm and place hand on back of neck."
+        },
+        {
+          "role": "defender",
+          "description": "Sweep from half guard or recover knee shield from side control."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-09",
+      "name": "D'Arce Retention",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "D'Arce grip locked.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Maintain grip."
+        },
+        {
+          "role": "defender",
+          "description": "Free head."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-10",
+      "name": "Single Arm RNC",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "One arm around neck.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Maintain connection."
+        },
+        {
+          "role": "defender",
+          "description": "Escape."
+        }
+      ],
+      "constraints": [
+        "No finishing or use of other arm."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-11",
+      "name": "RNC Grip Retention",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "RNC grip locked.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Maintain position without choking."
+        },
+        {
+          "role": "defender",
+          "description": "Escape choke."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "SUB-12",
+      "name": "Double Underhooks to RNC Grip",
+      "category_id": "SUB",
+      "subcategory": null,
+      "starting_position": "Back control with double underhooks.",
+      "objectives": [
+        {
+          "role": "attacker",
+          "description": "Establish RNC grip."
+        },
+        {
+          "role": "defender",
+          "description": "Escape back control."
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "GM-01",
+      "name": "Gayest Game",
+      "category_id": "GM",
+      "subcategory": null,
+      "starting_position": "Knee-to-knee on elbows; assign players number one or two.",
+      "objectives": [
+        {
+          "role": "player_a",
+          "description": "Get up when assigned number called."
+        },
+        {
+          "role": "player_b",
+          "description": "Get up when assigned number called."
+        }
+      ],
+      "constraints": [
+        "Stop on stop command."
+      ],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    }
+  ]
+}

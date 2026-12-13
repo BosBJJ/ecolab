@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eco Jiu Jitsu Tracker</title>
+<meta name="description" content="Plan, time and share ecological jiu jitsu classes.">
+<meta name="theme-color" content="#f2f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111613" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Eco JJ">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="view" tabindex="-1"><p class="muted">Loading games…</p></main>
+<a id="running" hidden></a>
+<nav id="tabs" aria-label="Main">
+  <a href="#/today">Today</a>
+  <a href="#/games">Games</a>
+  <a href="#/history">History</a>
+  <a href="#/help">Help</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dlg"></dialog>
+<noscript>This app needs JavaScript turned on.</noscript>
+<script defer src="vendor/qrcode.js"></script>
+<script defer src="vendor/jsQR.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
