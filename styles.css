@@ -70,9 +70,9 @@ dl.rules { margin: 14px 0; }
 dl.rules dt { font-weight: 600; font-size: .875rem; color: var(--muted); margin-top: 12px; }
 dl.rules dd { margin: 2px 0 0; }
 
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
-.tiles div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-.tiles b { display: block; font-size: 1.45rem; line-height: 1.2; letter-spacing: -.02em; }
+.tiles { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 8px; margin: 14px 0; }
+.tiles div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px; }
+.tiles b { display: block; white-space: nowrap; font-size: 1.3rem; line-height: 1.2; letter-spacing: -.02em; }
 .cal { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 12px; }
 .cal header { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
 .cal header button { border: 0; background: none; min-width: 46px; font-size: 1.3rem; }
@@ -88,12 +88,17 @@ dl.rules dd { margin: 2px 0 0; }
 .bars .lab { display: flex; justify-content: space-between; gap: 12px; }
 .bars summary .lab span:first-child::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); }
 .bars details[open] summary .lab span:first-child::before { content: "▾"; }
+.gamebar { display: block; padding: 10px 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.cheer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .bar { height: 10px; margin-top: 6px; }
 .bar i { display: block; height: 100%; min-width: 3px; background: var(--accent); border-radius: 0 4px 4px 0; }
 .bars .sub { padding: 5px 0 5px 1.1em; }
 .bars details > .sub:last-child { padding-bottom: 12px; }
 
 .card { display: block; width: 100%; max-width: 420px; margin: 14px auto; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.coach { font-weight: 600; margin: 4px 0 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.chips button { font-size: .9rem; padding: 8px 14px; max-width: 100%; overflow-wrap: anywhere; }
 .empty { padding: 28px 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
 .note { padding: 12px 14px; background: var(--track); border-radius: 10px; margin: 12px 0; }
 .help li { margin-bottom: 8px; }
