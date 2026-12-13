@@ -107,8 +107,16 @@ export const cleanClass = c => {
     if (!r || !/^[A-Za-z0-9-]{1,16}$/.test(r.g) || !Number.isInteger(r.s) || r.s < 1 || r.s > MAX_SECONDS) return null;
     rounds.push({ g: r.g, s: r.s });
   }
-  return { id: c.id, date: c.date, name: text(c.name), coach: text(c.coach), rounds, imported: !!c.imported };
+  const out = { id: c.id, date: c.date, name: text(c.name), coach: text(c.coach), rounds, imported: !!c.imported };
+  const full = c.full && cleanClass({ ...c, rounds: c.full, full: null });
+  if (full) out.full = full.rounds;
+  return out;
 };
+
+// On a shared class, `rounds` is what this student took part in. Once they remove some, `full` keeps
+// everything the coach ran, so passing the class on never spreads a shortened copy.
+export const original = c => c.full ? { ...c, rounds: c.full } : c;
+export const without = (c, gone) => ({ ...c, full: c.full || c.rounds, rounds: c.rounds.filter((_, i) => !gone.has(i)) });
 
 // "Sam" and "sam " are the same coach.
 export const coachKey = s => (s || '').trim().toLowerCase();
@@ -163,6 +171,98 @@ export const progress = (classes, games, period, lead, today = localDate()) => {
   const past = lead === 'weeks' && !st.now; // showing the best streak, not a current one
   const mark = period || unit === 'minute' || past ? 0 : milestone(n, lead);
   return { ...s, classes: list.length, n, unit, mark, exact: mark === n, past, start: st.start };
+};
+
+// ---------- Attendance (coach mode) ----------
+// students: [{ id, name, off?, also? }]. off = stopped coming. also = this person's ids on other coaches' phones.
+// classes: [{ id, date, name, coach, games, marks }]. marks: { studentId: time }, negative when unticked.
+// Keeping the time of every tick lets two coaches' lists combine with the latest answer winning.
+const ID = /^[a-z0-9]{8}$/;
+export const isHere = (c, id) => c.marks[id] > 0;
+export const hereCount = c => Object.values(c?.marks || {}).filter(t => t > 0).length;
+const latest = (a, b) => b === undefined || Math.abs(a) >= Math.abs(b) ? a : b;
+
+export const studentStats = (students, classes, today = localDate()) => {
+  const month = localDate(new Date(today + 'T12:00:00').getTime() - 29 * 864e5);
+  return students.map(s => {
+    const list = classes.filter(c => isHere(c, s.id) && c.date <= today).sort((a, b) => b.date.localeCompare(a.date));
+    return { ...s, list, n: list.length, recent: list.filter(c => c.date >= month).length, last: list[0]?.date || '' };
+  });
+};
+export const daysAgo = (d, today = localDate()) => Math.round((Date.parse(today) - Date.parse(d)) / 864e5);
+
+// Two entries that are the same person become one (keeps `to`).
+export const combineStudents = (d, from, to) => ({
+  students: d.students.filter(s => s.id !== from).map(s => s.id !== to ? s : { ...s, also: [...new Set([...(s.also || []), from, ...(d.students.find(x => x.id === from)?.also || [])])] }),
+  classes: d.classes.map(c => {
+    if (!Object.hasOwn(c.marks, from)) return c;
+    const { [from]: t, ...marks } = c.marks;
+    // Either entry being ticked means they were there.
+    return { ...c, marks: { ...marks, [to]: marks[to] === undefined ? t : Math.max(t, marks[to]) } };
+  }),
+});
+
+// Adds another coach's list to mine. Same student = same id, or same name. Same class = same id.
+export const mergeCoaching = (mine, theirs) => {
+  const students = mine.students.map(s => ({ ...s })), classes = mine.classes.map(c => ({ ...c, marks: { ...c.marks } })), ids = new Map(), added = [];
+  for (const t of theirs.students) {
+    const all = [t.id, ...(t.also || [])];
+    let s = students.find(x => [x.id, ...(x.also || [])].some(i => all.includes(i))) || students.find(x => coachKey(x.name) === coachKey(t.name));
+    if (!s) { s = { ...t }; students.push(s); added.push(s.name); }
+    const also = [...new Set([...(s.also || []), ...all])].filter(i => i !== s.id);
+    if (also.length) s.also = also;
+    ids.set(t.id, s.id);
+  }
+  let newClasses = 0;
+  for (const t of theirs.classes) {
+    let c = classes.find(x => x.id === t.id);
+    if (!c) { c = { ...t, marks: {} }; classes.push(c); newClasses++; }
+    for (const [id, time] of Object.entries(t.marks)) if (ids.has(id)) c.marks[ids.get(id)] = latest(time, c.marks[ids.get(id)]);
+  }
+  return { students, classes, added, newClasses };
+};
+
+// Validates untrusted data. Returns null when unusable.
+export const cleanCoaching = d => {
+  if (!Array.isArray(d?.students) || !Array.isArray(d.classes)) return null;
+  const students = d.students.filter(s => s && ID.test(s.id) && text(s.name)).map(s => {
+    const also = Array.isArray(s.also) ? s.also.filter(i => ID.test(i)) : [];
+    return { id: s.id, name: text(s.name), ...(s.off && { off: true }), ...(also.length && { also }) };
+  });
+  const known = new Set(students.map(s => s.id));
+  const classes = d.classes.filter(c => c && /^[a-z0-9]{4,20}$/.test(c.id) && isDate(c.date) && c.marks && typeof c.marks === 'object').map(c => ({
+    id: c.id, date: c.date, name: text(c.name), coach: text(c.coach),
+    games: (Array.isArray(c.games) ? c.games : []).filter(g => /^[A-Za-z0-9-]{1,16}$/.test(g)),
+    marks: Object.fromEntries(Object.entries(c.marks).filter(([id, t]) => known.has(id) && Number.isFinite(t) && t)),
+  }));
+  return { students, classes };
+};
+export const attendanceText = d => JSON.stringify({ app: 'ecojj-attendance', v: 1, students: d.students, classes: d.classes });
+export const readAttendance = raw => {
+  try { const d = JSON.parse(raw); return d.app === 'ecojj-attendance' ? cleanCoaching(d) : null; } catch { return null; }
+};
+
+// ---------- Backup ----------
+// b: { at, sum, later } = when the last backup was made, what it contained, and when "Later" runs out.
+// The owner's name is tied to the classes by a checksum, so changing the name in a text editor spoils
+// the file. That stops casual copying only: all of this code is public, so it is not real security.
+const seal = (name, classes) => check(`${name}\n${JSON.stringify(classes)}`);
+export const backupText = (classes, name = '', coaching) => JSON.stringify({ app: 'ecojj', v: 1, ...(name && { name, seal: seal(name, classes) }), classes, ...(coaching && { coaching }) });
+// Returns { name, classes, coaching } or { error: 'unreadable' | 'changed' }. Backups from before names existed have name ''.
+export const readBackup = raw => {
+  try {
+    const d = JSON.parse(raw);
+    if (d.app !== 'ecojj') return { error: 'unreadable' };
+    if ((d.name || d.seal) && seal(d.name, d.classes) !== d.seal) return { error: 'changed' };
+    return { name: text(d.name), classes: d.classes.map(cleanClass).filter(Boolean), coaching: cleanCoaching(d.coaching) };
+  } catch { return { error: 'unreadable' }; }
+};
+export const backupMark = (classes, now = Date.now(), coaching) => ({ at: now, sum: check(backupText(classes, '', coaching)) });
+// Due after 3 classes with no backup, or a month after the last one if anything has changed since.
+export const backupDue = (classes, b, now = Date.now(), coaching) => {
+  if ((!classes.length && !coaching) || now < (b.later || 0)) return false;
+  if (!b.at) return classes.length >= 3 || coaching?.classes.length >= 3;
+  return now - b.at >= 30 * 864e5 && check(backupText(classes, '', coaching)) !== b.sum;
 };
 
 // ---------- Timer ----------
