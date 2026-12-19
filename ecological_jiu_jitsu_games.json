@@ -2308,6 +2308,59 @@
       "tags": [],
       "coaching_notes": "",
       "archived": false
+    },
+    {
+      "id": "OG-m0q4",
+      "name": "Lasso",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": "Lasso, top player standing",
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear the grip"
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep"
+        }
+      ],
+      "constraints": [],
+      "progressions": [
+        {
+          "description": "Kneeling"
+        },
+        {
+          "description": "Standing"
+        }
+      ],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
+    },
+    {
+      "id": "OG-s818",
+      "name": "Lasso hook the thigh",
+      "category_id": "OG",
+      "subcategory": null,
+      "starting_position": null,
+      "objectives": [
+        {
+          "role": "top",
+          "description": "Clear grip or remove hook"
+        },
+        {
+          "role": "bottom",
+          "description": "Sweep"
+        }
+      ],
+      "constraints": [],
+      "progressions": [],
+      "reset_conditions": [],
+      "tags": [],
+      "coaching_notes": "",
+      "archived": false
     }
   ]
 }
